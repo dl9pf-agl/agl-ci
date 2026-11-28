@@ -1,0 +1,134 @@
+# 21 LAVA testing of nightly images
+
+*Read this if you want to know how a nightly image is tested on a LAVA lab, set that up, or find out why a test did not run.*
+
+Status (2026-11-27): **implemented** as far as the agent and its tests. **Not built into an image, not deployed, never run
+against a real LAVA server.** One image is listed: `meta-agl`, `qemux86-64`, `agl-image-minimal`, boot and `dumpjournal`.
+
+## 1 How it works
+```
+build host                                                  download server           LAVA lab
+nightly-collect.sh  <date>/<repo>/<machine>/<target>/  ---> pulled every minute  <--- the job downloads kernel
+                    <target>.lava/   (empty)                                          and root file system
+lava agent  (1) server serves the same SHA256SUMS; kernel and rootfs download and match
+            (2) releng-scripts create-jobs.py -> lavacli jobs validate -> jobs submit (once)  -----> job
+            (3) lavacli jobs show, until Finished; then results, jobs logs             <----------- results
+            (4) <target>.lava/: job.yaml, job.id, lava.log, result.toml ---> pulled like any new file
+```
+- The agent runs on the trusted build host in its own containers, several side by side. Each image is handled by the one that
+  holds the lock of its result folder. **No GitHub job runs in these containers**, so no workflow can reach the lab token.
+- It has no queue and no database: the files in the result folder are its state. It looks at every unfinished image once per
+  round (default every 60 s), so a restart goes on where it stopped.
+- A LAVA result never fails a build. Pull request images are not tested (they are not published today).
+
+## 2 The files of a result folder
+| File | Written | Meaning |
+|---|---|---|
+| `agent.lock` | first look | held while one agent works on the image; never copied to the server (`*.lock`) |
+| `job.yaml` | before validate | the job as submitted |
+| `submit.started` | just before submit | a submit was tried: it is **never repeated** |
+| `job.id` | after submit | the LAVA job number; its age is the job's age |
+| `lava.log` | job finished | `lavacli jobs logs`, filtered |
+| `result.toml` | at the end | the report; with it the image is done |
+
+```toml
+outcome = "fail"
+message = ""
+job = "1234"
+job_url = "https://<lab>/scheduler/job/1234"
+failed = ["1_dumpjournal.<case>"]
+```
+
+| `outcome` | Meaning |
+|---|---|
+| `pass` | LAVA health `Complete`, no test case failed (`lava.read-feedback` is ignored) |
+| `fail` | health `Complete`, the cases in `failed` failed |
+| `incomplete` | LAVA did not complete the job (health in `message`) |
+| `not-arrived` | the files were not complete on the download server within `arrive_minutes` |
+| `error` | anything else; `message` says what. Look in LAVA before doing it again |
+
+To test an image **again**, remove `result.toml`, `submit.started` and `job.id` of its folder on the build host. The download
+server never replaces a file it has (`--ignore-existing`), so the new result does not reach it: remove the old files there too.
+
+## 3 The images: `lava/boards.toml`
+| Key | Meaning |
+|---|---|
+| `repo`, `machine`, `target` | the image folder in a nightly |
+| `releng_machine` | the machine template of releng-scripts |
+| `kernel`, `rootfs` | file names in the image folder; both must be listed in its sums file |
+| `tests` | releng test names; the boot is always part of the job |
+| `arrive_minutes` | how long to wait for the files on the download server (from the collect step) |
+| `job_minutes` | how long a submitted job may take, queue included, before it is cancelled |
+
+An image without an entry is not tested; its `.lava/` folder stays empty. To add one: the machine needs a releng template and,
+for a board that boots over the network, its netboot files in the nightly (not collected today).
+
+## 4 The token
+- `lab.toml` on the build host, in a root-only folder, readable by the agent's user only, never in git:
+  ```toml
+  url = "https://<lab>/RPC2"
+  username = "<user>"
+  token = "<token>"
+  ```
+- **lavacli 3.2.0 prints the token** when the server answers 401 or 404 at the connect (`... for url:
+  http://user:TOKEN@host/RPC2`; seen on 2026-11-27 with a local fake server). The agent captures every byte lavacli prints and
+  replaces the token before it looks at it; everything it logs or writes is filtered again.
+- lavacli puts the token **unencoded** into the URL. A token with `/` or `@` breaks the URL apart and the error message shows a
+  **piece** of it, which no filter finds (seen with the real tool). The agent refuses anything but 8 or more letters, digits
+  and `. _ ~ -`.
+- The token is written only into lavacli's configuration in a private folder (a tmpfs in the container), never given as an
+  argument. Do not run `lavacli identities show` or `tokens show` in a log, and do not use `identities add --token` under `set -x`.
+- Use a LAVA user that may only submit; rotate the token on any doubt.
+- **Who else can read it:** root on the build host. A build job can too while the sidecar is privileged; with the Sysbox sidecar
+  (chapter 05) it cannot read the host disk, if the acceptance checks pass on that host. Build jobs write the nightly area, so
+  they can also put a false result there.
+
+## 5 Settings and running it by hand
+| Option | Environment | Default | Meaning |
+|---|---|---|---|
+| `--nightly` | `AGL_LAVA_NIGHTLY` | required | nightly area of the builder's cache |
+| `--artifact-url` | `AGL_LAVA_ARTIFACT_URL` | required | the download server as the lab reaches it (a host setting, not committed) |
+| `--lab` | `AGL_LAVA_LAB` | `/etc/agl-lava/lab.toml` | the lab file |
+| `--releng` | `AGL_LAVA_RELENG` | `/opt/releng-scripts` | checkout of releng-scripts |
+| `--boards` | `AGL_LAVA_BOARDS` | `lava/boards.toml` | the images |
+| `--lavacli` | `AGL_LAVA_LAVACLI` | `lavacli` | the tool |
+| `--config-home` | `AGL_LAVA_CONFIG_HOME` | `/tmp/agl-lava` | private folder for lavacli's configuration |
+| `--interval` | | 60 | seconds between rounds |
+| `--once` | | | one round, then end |
+
+`create-jobs.py` of releng-scripts runs with the same Python as the agent and needs `jinja2`. The agent needs Python 3.11 or
+newer.
+
+## 6 When nothing happens
+| Seen | Likely cause |
+|---|---|
+| no `.lava/` folder | the nightly was built by an engine without this change, or the collect step failed |
+| `.lava/` stays empty | no entry in `boards.toml`; no agent running; the sums file is missing |
+| log line `... trying again` | the stage is still within its time; the line names the reason |
+| `not-arrived` | the download server's pull is not working, or `--artifact-url` is wrong |
+| `error`, `create-jobs.py` | template or releng checkout problem |
+| `error`, `a submit was started and no job number saved` | the agent stopped during the submit: look in LAVA |
+| the agent ends at start with `the token must be ...` | the token has characters that cannot be filtered |
+
+## 7 Tests
+`python3 lava/agent_test.py` (part of `scripts/lint.sh`): a fake nightly area, a local web server, a fake lavacli and a fake
+generator; arrival check, single submit, every outcome, locks, and that the token is never shown. With
+`LAVACLI_REAL=<path to lavacli>` one more test runs the real tool against a local server that refuses the login.
+
+## 7a Reading the code
+`lava/agent.py` is one file without dependencies beyond Python. Its docstring describes the files, the flow and the failure
+rules; every class, function and test says what it does and why. Top to bottom:
+
+| Part | Job |
+|---|---|
+| `main` | options, then one `Agent.round` per interval |
+| `Agent.round` | find unfinished images, take the lock of one |
+| `Agent.advance` | choose the step from the files that exist; turn a late failure into a result |
+| `Agent.submit`, `Agent.arrived` | steps 1 and 2: the files on the server, the job, the single submit |
+| `Agent.follow` | steps 3 and 4: wait, log, verdict |
+| `Agent.result`, `Agent.write` | `result.toml` and the other files: filtered, never half written |
+| `Lab` | every call of `lavacli`, and the token filter |
+
+## 8 Not done
+Container image (with pinned `lavacli` and releng-scripts, from our copy `<org>/releng-scripts`), its start script and deploy
+setting; the first job against the real lab; a comment on pull requests (needs pull request images to be published).

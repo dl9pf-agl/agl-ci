@@ -50,6 +50,9 @@ Terms in alphabetical order inside each group. The chapter that explains a term 
 | PR service | Hands out increasing package revisions for a binary feed; only needed when CI publishes one | 14 |
 | uninative | The tarball of a host loader that bitbake fetches into `DL_DIR/uninative/` | 15 |
 | T1, T2, T3 | Outage tiers: keep building; clean rebuild on a new builder; rebuild an old release years later | 15 |
+| LAVA | The test lab software that boots an image on a board or in QEMU and runs test cases | 21 |
+| releng-scripts | AGL's generator of LAVA job descriptions | 21 |
+| lava agent | Our program on a build host that tests nightly images in LAVA | 21 |
 | drill | A build with the network off or restricted to the mirror, to find what is not covered | 15 |
 
 ## Supply chain
