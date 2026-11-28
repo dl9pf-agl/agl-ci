@@ -95,3 +95,10 @@ Each entry: decision, reason, alternatives not taken.
 | One host script per role, with `--check` and `--run`; no argument does nothing | A host can be looked at safely, and set up or updated the same way | Manual steps; one script with a role option |
 | The host scripts never change tunnel, firewall, hash server, TLS or secrets | A wrong automatic change can lock out the owner or open a port | Manage them too |
 
+## LAVA testing (decided 2026-11-27)
+| Decision | Reason | Alternatives considered |
+|---|---|---|
+| A watcher on the build host (`lava/agent.py`) in its own containers, not a runner slot | No workflow code runs where the lab token is; no runner label to secure | Own `agl-lava` runner label with a GitHub secret |
+| lavacli output is captured and filtered; tokens with URL characters are refused | lavacli 3.2.0 prints the token in error messages (chapter 21) | Trust the tool; write an own XML-RPC client |
+| A job is submitted once and never repeated | A retry loop would fill the queue of a shared lab | Retry on any error |
+| The results lie beside the image and travel with the download-server pull | The server pulls only and needs no account anywhere | The agent uploads them |
