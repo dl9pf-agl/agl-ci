@@ -17,8 +17,12 @@ ARG DOCKER_CLI_VERSION
 ARG DOCKER_CLI_SHA256
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 USER 0
-RUN apt-get update -qq && apt-get install -y --no-install-recommends curl jq sudo libicu76 libssl3t64 python3-yaml \
- && apt-get clean && rm -rf /var/lib/apt/lists/* /var/log/* /var/cache/ldconfig/aux-cache
+# The builder below is already upgraded to the same snapshot; the dist-upgrade keeps that true when the builder is an older,
+# published one (BUILDER=builder@sha256:...). Package files, lists, logs and dpkg's backup copies are removed at the end.
+RUN apt-get update -qq \
+ && apt-get dist-upgrade -y --no-install-recommends -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+ && apt-get install -y --no-install-recommends curl jq sudo libicu76 libssl3t64 python3-yaml \
+ && apt-get clean && rm -rf /var/lib/apt/lists/* /var/log/* /var/cache/ldconfig/aux-cache /var/cache/debconf/*-old /var/lib/dpkg/*-old
 # lint tools for repo-lint.yml (so a lint job downloads nothing); each archive is sha256-verified
 RUN t=$(mktemp -d) \
  && curl -fsSL -o "$t/al.tgz" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \

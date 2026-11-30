@@ -21,8 +21,14 @@ RUN rm -f /etc/apt/sources.list.d/debian.sources \
   > /etc/apt/sources.list.d/debian.sources \
  && echo 'Acquire::Check-Valid-Until "false"; Acquire::Retries "5";' > /etc/apt/apt.conf.d/99snapshot
 
-# Yocto build host dependencies (docs.yoctoproject.org system-requirements) + qemu for boot tests.
-RUN apt-get update -qq && apt-get install -y --no-install-recommends \
+# First every package of the base image goes to the snapshot's version (dist-upgrade): "install" alone leaves the ones it does
+# not name (apt, zlib, ...) as old as the base image, with their known flaws. It must not ask questions: DEBIAN_FRONTEND above,
+# and a configuration file that differs stays as it is (force-conf*).
+# Then the Yocto build host dependencies (docs.yoctoproject.org system-requirements) + qemu for boot tests.
+# Last, the downloaded packages, the package lists and logs go: the image needs none of them.
+RUN apt-get update -qq \
+ && apt-get dist-upgrade -y --no-install-recommends -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+ && apt-get install -y --no-install-recommends \
       build-essential chrpath cpio debianutils diffstat diffutils file gawk gcc git \
       iputils-ping libacl1 libcrypt-dev locales lz4 python3 python3-git python3-jinja2 \
       python3-pexpect python3-pip python3-subunit python3-venv python3-websockets socat \
