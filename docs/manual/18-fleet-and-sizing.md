@@ -157,7 +157,7 @@ nightly retention 30 days). Since 2026-11-18 the build job uploads no artifact (
 gives 500 MB of storage and 2,000 hosted minutes a month *(GitHub's published limits, not looked up in the account)*, and October (2,337 minutes, billing) already exceeded the minutes: before that, shorten the `images` workflow runs and keep artifacts off.
 
 ## Host CVE watch
-The images are scanned (chapter 09: builder and runner image). The **hosts** are not: kernel, Docker stack and the mirror's web server need their own watch. The mirror and the
+The images are scanned (chapter 09: builder, runner and lava image). The **hosts** are not: kernel, Docker stack and the mirror's web server need their own watch. The mirror and the
 hash server images are not mentioned in chapter 09, so treat them as unscanned *(inference from the chapter)*. Check weekly and whenever a disclosure like the one below appears.
 
 | Component | Where | State on 2026-11-18 | How to look |

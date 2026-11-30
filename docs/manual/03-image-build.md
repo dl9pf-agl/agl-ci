@@ -2,12 +2,17 @@
 
 *Read this if you bump a pin, reproduce an image digest or debug the image build.*
 
+Three images: `builder` (the Yocto build tools), `runner` (builder plus the GitHub runner) and `lava` (the small agent that tests
+nightly images on a LAVA lab, chapter 21).
+
 Status: builder reproducibility **tested locally** (two cold `--no-cache` builds, identical OCI archive); the CI run and the runner image are **in use** (`images.yml` green on `main`; the hosts run the pinned runner digest).
 
 ## Pins
 `docker/pins.env` and `docker/requirements.txt` are the only inputs reviewers edit:
 base image digest, `snapshot.debian.org` timestamp, GitHub runner version + sha256, BuildKit image digest,
-cosign release; Python packages are hash-locked (`pip install --require-hashes`).
+cosign release; Python packages are hash-locked (`pip install --require-hashes`). The `lava` image has its own two lists,
+`docker/lava/requirements.txt` (one hash per package: the file the image installs; how to update: in its header) and
+`requirements-build.txt` (the build tool for the one package that comes as source), and takes releng-scripts at `RELENG_COMMIT`.
 
 ## What makes the build deterministic
 - Base: `debian@sha256:...`; apt sources rewritten to `snapshot.debian.org/archive/debian/<SNAPSHOT>`.
@@ -19,7 +24,8 @@ cosign release; Python packages are hash-locked (`pip install --require-hashes`)
 ## Scripts
 `scripts/build-image.sh` (build to OCI archive, print digest), `scripts/publish-image.sh` (push + digest check),
 `scripts/sign-image.sh` (sign + SBOM + provenance), `scripts/smoke-image.sh` (start the built image the way consumers
-do: builder through its ENTRYPOINT as root and uid 1000, tools in both images; `publish` needs the `smoke` job).
+do: builder through its ENTRYPOINT as root and uid 1000, the tools in builder and runner; for `lava` the agent, `lavacli` and
+a rendered job, without network; `publish` needs the `smoke` job).
 The workflow only calls them.
 
 ## Reproduce a published digest locally
@@ -27,6 +33,7 @@ The workflow only calls them.
 git clone https://github.com/dl9pf-agl/agl-ci && cd agl-ci && git checkout <commit>
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) scripts/build-image.sh builder builder.tar   # prints digest
 scripts/build-image.sh runner runner.tar builder.tar
+scripts/build-image.sh lava lava.tar
 ```
 Compare with `cosign verify` output or `skopeo inspect --raw docker://ghcr.io/dl9pf-agl/agl-ci/builder:<tag> | sha256sum`.
 

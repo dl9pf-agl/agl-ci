@@ -12,7 +12,7 @@ The chapters keep their numbers because scripts, skills and other chapters cite 
 | 02 | [Design decisions](02-design-decisions.md) | What was chosen, why, alternatives considered |
 | 16 | [Glossary](16-glossary.md) | Terms used in the other chapters |
 
-### Part B Image supply chain (builder and runner images)
+### Part B Image supply chain (builder, runner and lava images)
 | # | Chapter | Content |
 |---|---------|---------|
 | 03 | [Image build and reproducibility](03-image-build.md) | Pins, build steps, how to reproduce a digest locally |
