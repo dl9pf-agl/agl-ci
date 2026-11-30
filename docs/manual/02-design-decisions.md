@@ -95,6 +95,11 @@ Each entry: decision, reason, alternatives not taken.
 | One host script per role, with `--check` and `--run`; no argument does nothing | A host can be looked at safely, and set up or updated the same way | Manual steps; one script with a role option |
 | The host scripts never change tunnel, firewall, hash server, TLS or secrets | A wrong automatic change can lock out the owner or open a port | Manage them too |
 
+## CVE reporting (2026-11-30)
+| Decision | Reason | Alternatives considered |
+|---|---|---|
+| One distilled count per image: open = found - won't fix (distribution) - excluded by us; a fix not yet taken stays open | A person can judge what is left to act on without losing sight of the rest | Subtracting findings with a fix available (they are still in the image); counts per severity only; a bar before the numbers are understood |
+
 ## LAVA testing (decided 2026-11-27)
 | Decision | Reason | Alternatives considered |
 |---|---|---|
