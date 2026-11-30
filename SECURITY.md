@@ -14,6 +14,6 @@ Workflows, scripts, Dockerfiles, pins and policy in this repository, and the pub
 `ghcr.io/dl9pf-agl/agl-ci/{builder,runner}`. Verify an image with `scripts/verify-release.sh` before use.
 
 ## Supply-chain facts
-Images are built reproducibly, signed keyless with cosign, and carry an SPDX SBOM and SLSA provenance
+Images are built twice and compared, signed keyless with cosign, and carry an SPDX SBOM and SLSA provenance
 (`docs/manual/04-signing-and-verification.md`). Known vulnerabilities in the base image are reported per build
 (`docs/manual/09-cve-policy-and-vex.md`).

@@ -4,19 +4,22 @@
 # Python, lavacli, jinja2, the job templates of releng-scripts and lava/agent.py. No build tools, no GitHub runner and no Docker
 # client, because the container that runs it holds a lab token.
 #
-# Reproducible: every input is pinned, so two builds give the same digest (the images workflow checks that). The pins:
-#   BASE_DIGEST, SNAPSHOT, SOURCE_DATE_EPOCH, RELENG_REPO, RELENG_COMMIT  docker/pins.env, passed by scripts/build-image.sh
+# Two builds at the same time give the same digest (the images workflow checks that). Debian is taken as it is on the day of
+# the build; the other inputs are pinned:
+#   SOURCE_DATE_EPOCH, RELENG_REPO, RELENG_COMMIT (and BASE_DIGEST, SNAPSHOT when Debian is pinned)
+#                                                                         docker/pins.env, passed by scripts/build-image.sh
 #   Python packages, with the sha256 of each file                         docker/lava/requirements*.txt
 # Build context = repo root.
 #
 # Flow, in the order it is built:
-#   1. Debian from a dated package snapshot
-#   2. all packages upgraded to the snapshot, then Python and its venv module
+#   1. choose where apt fetches from
+#   2. all packages upgraded, then Python and its venv module
 #   3. the Python packages into /opt/lava, each checked against its hash
 #   4. releng-scripts at one commit, then our agent and its image list
 #   5. run as uid 1001 with the agent as the entry point
 ARG BASE_DIGEST
-FROM docker.io/library/debian@${BASE_DIGEST}
+# the current trixie-slim; with BASE_DIGEST set (docker/pins.env) exactly that image (a digest wins over the tag)
+FROM docker.io/library/debian:trixie-slim${BASE_DIGEST:+@${BASE_DIGEST}}
 ARG SNAPSHOT
 ARG SOURCE_DATE_EPOCH
 ARG RELENG_REPO
@@ -24,19 +27,25 @@ ARG RELENG_COMMIT
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
 
-# apt from a dated snapshot (not deb.debian.org): same package set on every build.
-RUN rm -f /etc/apt/sources.list.d/debian.sources \
- && printf '%s\n' \
-  "Types: deb" "URIs: http://snapshot.debian.org/archive/debian/${SNAPSHOT}/" \
-  "Suites: trixie trixie-updates" "Components: main" \
-  "Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp" "" \
-  "Types: deb" "URIs: http://snapshot.debian.org/archive/debian-security/${SNAPSHOT}/" \
-  "Suites: trixie-security" "Components: main" \
-  "Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp" \
-  > /etc/apt/sources.list.d/debian.sources \
- && echo 'Acquire::Check-Valid-Until "false"; Acquire::Retries "5";' > /etc/apt/apt.conf.d/99snapshot
+# Where apt fetches from (docker/pins.env):
+#   SNAPSHOT empty (the default): the base image's own sources, that is deb.debian.org with its security archive: the packages
+#                                 of this moment
+#   SNAPSHOT set:                 Debian as it was then, from snapshot.debian.org; its old "valid until" dates are accepted
+RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/99retries \
+ && if [ -n "${SNAPSHOT}" ]; then \
+      rm -f /etc/apt/sources.list.d/debian.sources \
+      && printf '%s\n' \
+        "Types: deb" "URIs: http://snapshot.debian.org/archive/debian/${SNAPSHOT}/" \
+        "Suites: trixie trixie-updates" "Components: main" \
+        "Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp" "" \
+        "Types: deb" "URIs: http://snapshot.debian.org/archive/debian-security/${SNAPSHOT}/" \
+        "Suites: trixie-security" "Components: main" \
+        "Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp" \
+        > /etc/apt/sources.list.d/debian.sources \
+      && echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot; \
+    fi
 
-# First every package of the base image goes to the snapshot's version (dist-upgrade, see docker/builder/Dockerfile), then
+# First every package of the base image goes to the newest version (dist-upgrade, see docker/builder/Dockerfile), then
 # Python is installed; the downloaded packages, the package lists and logs are removed at the end.
 RUN apt-get update -qq \
  && apt-get dist-upgrade -y --no-install-recommends -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
