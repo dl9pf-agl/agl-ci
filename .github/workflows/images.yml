@@ -3,7 +3,9 @@ name: images
 # PRs: build, compare, scan and start the images; no push, no signing, no id-token.
 #
 # Three images: builder (build tools), runner (builder + GitHub runner), lava (the test agent, docs/manual chapter 21).
-# Each is built twice (a, b) and both digests must match, so that anyone can reproduce a published image.
+# Each is built twice (a, b) at the same time and both digests must match: the same inputs give the same image. Debian is not
+# pinned (docker/pins.env), so every run takes the Debian of that moment, and the daily run publishes images with Debian's
+# fixes. If Debian publishes between copy a and b, the compare fails: run the workflow again.
 #
 # Flow, in the order the jobs run:
 #   1. lint                      the same gate as every pull request (lint.yml)
@@ -20,7 +22,7 @@ on:
     branches: [main]
     tags: ['v*']
   schedule:
-    - cron: '17 3 * * 1'   # weekly reproducibility canary
+    - cron: '17 3 * * *'   # daily: fresh Debian packages, built, scanned and published
   workflow_dispatch:
     inputs:
       build_fail_on:
@@ -62,7 +64,7 @@ jobs:
       - id: cmp
         run: |
           a=$(sed 's/^digest=//' art/builder-a/digest.txt); b=$(sed 's/^digest=//' art/builder-b/digest.txt)
-          echo "a=$a b=$b"; [ "$a" = "$b" ] || { echo "::error::builder is not reproducible"; exit 1; }
+          echo "a=$a b=$b"; [ "$a" = "$b" ] || { echo "::error::builder: the two builds differ (not reproducible, or Debian changed between them: run again)"; exit 1; }
           echo "digest=$a" >> "$GITHUB_OUTPUT"
 
   runner:
@@ -91,7 +93,7 @@ jobs:
       - id: cmp
         run: |
           a=$(sed 's/^digest=//' art/runner-a/digest.txt); b=$(sed 's/^digest=//' art/runner-b/digest.txt)
-          echo "a=$a b=$b"; [ "$a" = "$b" ] || { echo "::error::runner is not reproducible"; exit 1; }
+          echo "a=$a b=$b"; [ "$a" = "$b" ] || { echo "::error::runner: the two builds differ (not reproducible, or Debian changed between them: run again)"; exit 1; }
           echo "digest=$a" >> "$GITHUB_OUTPUT"
 
   # The LAVA agent image, twice. It needs no other image, so it runs beside builder and runner. Each copy uploads the OCI
@@ -121,7 +123,7 @@ jobs:
       - id: cmp
         run: |
           a=$(sed 's/^digest=//' art/lava-a/digest.txt); b=$(sed 's/^digest=//' art/lava-b/digest.txt)
-          echo "a=$a b=$b"; [ "$a" = "$b" ] || { echo "::error::lava is not reproducible"; exit 1; }
+          echo "a=$a b=$b"; [ "$a" = "$b" ] || { echo "::error::lava: the two builds differ (not reproducible, or Debian changed between them: run again)"; exit 1; }
           echo "digest=$a" >> "$GITHUB_OUTPUT"
 
   scan:

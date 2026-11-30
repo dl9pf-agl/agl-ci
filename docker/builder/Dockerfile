@@ -1,27 +1,34 @@
 # check=skip=InvalidDefaultArgInFrom
 # SPDX-License-Identifier: MIT
-# agl-ci builder: kas + Yocto host tools + qemu. Reproducible: every input is pinned in docker/pins.env
-# and docker/requirements.txt (hashes). Build context = repo root.
+# agl-ci builder: kas + Yocto host tools + qemu. Debian is taken as it is on the day of the build (it can be pinned in
+# docker/pins.env); everything else is pinned there and in docker/requirements.txt (hashes). Build context = repo root.
 ARG BASE_DIGEST
-FROM docker.io/library/debian@${BASE_DIGEST}
+# the current trixie-slim; with BASE_DIGEST set (docker/pins.env) exactly that image (a digest wins over the tag)
+FROM docker.io/library/debian:trixie-slim${BASE_DIGEST:+@${BASE_DIGEST}}
 ARG SNAPSHOT
 ARG SOURCE_DATE_EPOCH
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ENV DEBIAN_FRONTEND=noninteractive LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 PYTHONDONTWRITEBYTECODE=1
 
-# apt from a dated snapshot (not deb.debian.org): same package set on every build.
-RUN rm -f /etc/apt/sources.list.d/debian.sources \
- && printf '%s\n' \
-  "Types: deb" "URIs: http://snapshot.debian.org/archive/debian/${SNAPSHOT}/" \
-  "Suites: trixie trixie-updates" "Components: main" \
-  "Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp" "" \
-  "Types: deb" "URIs: http://snapshot.debian.org/archive/debian-security/${SNAPSHOT}/" \
-  "Suites: trixie-security" "Components: main" \
-  "Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp" \
-  > /etc/apt/sources.list.d/debian.sources \
- && echo 'Acquire::Check-Valid-Until "false"; Acquire::Retries "5";' > /etc/apt/apt.conf.d/99snapshot
+# Where apt fetches from (docker/pins.env):
+#   SNAPSHOT empty (the default): the base image's own sources, that is deb.debian.org with its security archive: the packages
+#                                 of this moment
+#   SNAPSHOT set:                 Debian as it was then, from snapshot.debian.org; its old "valid until" dates are accepted
+RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/99retries \
+ && if [ -n "${SNAPSHOT}" ]; then \
+      rm -f /etc/apt/sources.list.d/debian.sources \
+      && printf '%s\n' \
+        "Types: deb" "URIs: http://snapshot.debian.org/archive/debian/${SNAPSHOT}/" \
+        "Suites: trixie trixie-updates" "Components: main" \
+        "Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp" "" \
+        "Types: deb" "URIs: http://snapshot.debian.org/archive/debian-security/${SNAPSHOT}/" \
+        "Suites: trixie-security" "Components: main" \
+        "Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp" \
+        > /etc/apt/sources.list.d/debian.sources \
+      && echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot; \
+    fi
 
-# First every package of the base image goes to the snapshot's version (dist-upgrade): "install" alone leaves the ones it does
+# First every package of the base image goes to the newest version apt offers (dist-upgrade): "install" alone leaves the ones it does
 # not name (apt, zlib, ...) as old as the base image, with their known flaws. It must not ask questions: DEBIAN_FRONTEND above,
 # and a configuration file that differs stays as it is (force-conf*).
 # Then the Yocto build host dependencies (docs.yoctoproject.org system-requirements) + qemu for boot tests.

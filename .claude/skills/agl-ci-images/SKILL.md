@@ -5,7 +5,7 @@ description: How the agl-ci builder and runner container images are built, repro
 
 # agl-ci images and runner kit
 
-- Images in `ghcr.io/dl9pf-agl/agl-ci/{builder,runner}`; runner is `FROM builder@digest` + checksum-verified GitHub runner. All inputs in `docker/pins.env`; apt from dated snapshot.debian.org; `SOURCE_DATE_EPOCH` = commit time.
+- Images in `ghcr.io/dl9pf-agl/agl-ci/{builder,runner}`; runner is `FROM builder@digest` + checksum-verified GitHub runner. All inputs in `docker/pins.env`; Debian is NOT pinned (latest trixie-slim + deb.debian.org, daily rebuild; pins commented in pins.env); `SOURCE_DATE_EPOCH` = commit time.
 - `images.yml`: lint (actionlint, zizmor, shellcheck via `scripts/lint.sh`) -> two independent builds -> compare (digests must be bit-identical) -> CVE scan (two bars, `policy/cve.env`, OpenVEX waivers in `policy/vex`) -> `smoke` -> publish (main only) -> cosign keyless sign + SBOM + SLSA provenance -> verify (`scripts/verify-release.sh`, pinned to workflow identity). PRs build only, never push/sign.
 - Smoke (`scripts/smoke-image.sh builder|runner OCI.tar`) guards non-startable images. Portable load: `skopeo copy oci-archive:X docker-archive:Y:ref` then `docker load`. Hosted ubuntu-24.04 = Docker 28.0.4 classic store, which cannot `docker load` an OCI archive directly (Docker 29 can).
 - Builder ENTRYPOINT `/entrypoint.sh` execs `kas`; kas venv at `/opt/kas`.

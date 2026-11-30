@@ -17,7 +17,7 @@ ARG DOCKER_CLI_VERSION
 ARG DOCKER_CLI_SHA256
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 USER 0
-# The builder below is already upgraded to the same snapshot; the dist-upgrade keeps that true when the builder is an older,
+# The builder below was upgraded moments ago; the dist-upgrade also brings everything up to date when the builder is an older,
 # published one (BUILDER=builder@sha256:...). Package files, lists, logs and dpkg's backup copies are removed at the end.
 RUN apt-get update -qq \
  && apt-get dist-upgrade -y --no-install-recommends -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \

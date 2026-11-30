@@ -7,9 +7,9 @@ Each entry: decision, reason, alternatives not taken.
 | Decision | Reason | Alternatives considered |
 |---|---|---|
 | Two images, `runner` FROM `builder` | One toolchain definition; runner is the sensitive part and gets signed too | One image (bigger attack surface everywhere); builder only (runner unsigned) |
-| Debian trixie base, pinned by digest + dated apt snapshot | Enables reproducible rebuilds; distro security via reviewed pin bumps | Floating `stable-slim` (not reproducible); Alpine/Wolfi/distroless (Yocto host tools need glibc + many packages) |
+| Debian trixie base at its latest, rebuilt daily (2026-11-30; before: pinned by digest + dated apt snapshot, still possible in `docker/pins.env`) | Debian's fixes arrive without maintenance; the aim is no High finding that an update could remove | Pins moved by hand or by a job (maintenance; reproducible later); floating `stable-slim` (changes release under us); Alpine/Wolfi/distroless (Yocto host tools need glibc + many packages) |
 | Yocto-built builder in parallel (experiment) | Dogfooding; build-time SPDX 3.0 SBOM is more accurate than scanning | Yocto only: no `container-yocto-builder` shipped yet, SLSA provenance only a PoC, signing there is key-based |
-| Bit-for-bit reproducibility, blocking | Strongest audit statement; second independent build must give same digest | Report-only (weaker); pinned inputs only (claim by construction) |
+| Bit-for-bit equality of two builds of the same moment, blocking | A second independent build must give the same digest; later rebuilds only with pinned Debian | Report-only (weaker); pinned inputs only (claim by construction) |
 | Build twice on separate runners, compare | Detects non-determinism and a single compromised runner | Single build + provenance only |
 | Plain `docker buildx` CLI + `skopeo` (in `scripts/publish-image.sh`), not build-push-action | Fewer third-party actions to pin and trust; exact control of OCI export and timestamps | `docker/build-push-action` (convenient, adds dependency; push path changes digest handling) |
 | BuildKit attestations off, SBOM/provenance as cosign/GitHub attestations | BuildKit embeds timestamps in attestations, breaking bit-for-bit | `--provenance=mode=max --sbom=true` |
@@ -31,7 +31,7 @@ Each entry: decision, reason, alternatives not taken.
 | Waivers = reviewed OpenVEX files in the repo, always listed in the report | Suppressions stay auditable | Ignore lists in scanner config (invisible in the report) |
 | Weekly re-scan of released SBOMs (`scripts/recheck-sbom.sh`, planned, not written) | CRA ongoing vulnerability handling evidence | Scan at release only |
 | Reviewers: solo now, 2 reviewers + no self-review once staffed; report marks `single-approver` | GitHub cannot block self-review with one person; weakness must be visible | Second account now; org team minimum 2 |
-| R1 reproducibility: third rebuild on the Debian server at release time; if the kit is not live the report says `R1 pending` | Independent infrastructure and operator | Hosted-only rebuild (same cloud, weaker independence); independent third party (R2, later) |
+| R1 reproducibility (needs Debian pinned for the release): third rebuild on the Debian server at release time; if the kit is not live the report says `R1 pending` | Independent infrastructure and operator | Hosted-only rebuild (same cloud, weaker independence); independent third party (R2, later) |
 
 ## Trust levels (documented in chapter 04)
 - `gate`: depends on GitHub (environment settings, reviewers' accounts and 2FA, org owners who can change rules).
