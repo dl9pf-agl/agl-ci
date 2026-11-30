@@ -100,5 +100,6 @@ Each entry: decision, reason, alternatives not taken.
 |---|---|---|
 | A watcher on the build host (`lava/agent.py`) in its own containers, not a runner slot | No workflow code runs where the lab token is; no runner label to secure | Own `agl-lava` runner label with a GitHub secret |
 | lavacli output is captured and filtered; tokens with URL characters are refused | lavacli 3.2.0 prints the token in error messages (chapter 21) | Trust the tool; write an own XML-RPC client |
+| The agent has an image of its own (`docker/lava`), with one hash per Python package | The container holds a lab token, so it carries nothing it does not need; the pinned files are reviewable | Run it in the builder image; install lavacli on the host (unsigned) |
 | A job is submitted once and never repeated | A retry loop would fill the queue of a shared lab | Retry on any error |
 | The results lie beside the image and travel with the download-server pull | The server pulls only and needs no account anywhere | The agent uploads them |

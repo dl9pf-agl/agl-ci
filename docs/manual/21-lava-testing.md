@@ -2,7 +2,7 @@
 
 *Read this if you want to know how a nightly image is tested on a LAVA lab, set that up, or find out why a test did not run.*
 
-Status (2026-11-27): **implemented** as far as the agent and its tests. **Not built into an image, not deployed, never run
+Status (2026-11-27): **implemented**: the agent, its tests and the container image. **No start script yet, not deployed, never run
 against a real LAVA server.** One image is listed: `meta-agl`, `qemux86-64`, `agl-image-minimal`, boot and `dumpjournal`.
 
 ## 1 How it works
@@ -99,6 +99,14 @@ for a board that boots over the network, its netboot files in the nightly (not c
 `create-jobs.py` of releng-scripts runs with the same Python as the agent and needs `jinja2`. The agent needs Python 3.11 or
 newer.
 
+## 5a The container image
+`ghcr.io/<owner>/<repo>/lava`, built, compared, scanned, signed and verified by the `images` workflow like the other images
+(chapter 03). Content: Debian slim, `lavacli` and `jinja2` from `docker/lava/requirements.txt`, releng-scripts at
+`RELENG_COMMIT` of `docker/pins.env` (our copy of the AGL repository) and `lava/agent.py` with `boards.toml`. It runs as uid
+1001, the owner of the result folders. No build tools, no GitHub runner and no Docker client: the container holds the lab token.
+A change of the agent or of `boards.toml` is a new image. The package must be made public (or the hosts must log in) before a
+host can pull it.
+
 ## 6 When nothing happens
 | Seen | Likely cause |
 |---|---|
@@ -130,5 +138,4 @@ rules; every class, function and test says what it does and why. Top to bottom:
 | `Lab` | every call of `lavacli`, and the token filter |
 
 ## 8 Not done
-Container image (with pinned `lavacli` and releng-scripts, from our copy `<org>/releng-scripts`), its start script and deploy
-setting; the first job against the real lab; a comment on pull requests (needs pull request images to be published).
+The container's start script and deploy setting; the first job against the real lab; a comment on pull requests (needs pull request images to be published).

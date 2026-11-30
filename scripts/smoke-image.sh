@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Start a built image the way its consumers do and fail if it cannot run.
-# Usage: smoke-image.sh builder|runner OCI.tar     (needs docker, skopeo)
+# Usage: smoke-image.sh builder|runner|lava OCI.tar     (needs docker, skopeo)
 # builder: through its ENTRYPOINT as root (what kas-container does) and as uid 1000, plus the baked-in tools.
 # runner : tools plus the runner start script (it is only started with a JIT config, so no run).
+# lava   : the agent and lavacli start, and the baked-in releng-scripts render the job of the listed image (no network).
 set -euo pipefail
-img="${1:?builder|runner}"; tar="${2:?OCI.tar}"; ref="agl-smoke-$img:test"
+img="${1:?builder|runner|lava}"; tar="${2:?OCI.tar}"; ref="agl-smoke-$img:test"
 # oci-archive -> docker-archive -> docker load works on every Docker; docker load of the OCI archive itself
 # needs the containerd image store, skopeo copy straight to docker-daemon fails with Docker 29.
 t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT
@@ -55,5 +56,15 @@ case "$img" in
     run -e AGL_POOL=trusted --entrypoint bash "$ref" -ec "$hook_check"
     run -e AGL_POOL=untrusted --entrypoint bash "$ref" -ec "$untrusted_check"
     ;;
-  *) echo "builder|runner" >&2; exit 2 ;;
+  lava)
+    # None of these needs the network; --network none proves that, and keeps a smoke run from reaching any lab.
+    # the entry point: the agent starts and reads its own file
+    run --network none "$ref" --help
+    # the pinned tool is installed and imports its modules
+    run --network none --entrypoint /opt/lava/bin/lavacli "$ref" --version
+    # releng-scripts and jinja2 are there and render a job for the machine the agent tests
+    run --network none --entrypoint /opt/lava/bin/python "$ref" /opt/releng-scripts/utils/create-jobs.py --machine qemux86-64 \
+      --url https://example.org/image --kernel-img bzImage --rootfs-img rootfs.ext4.xz --name smoke --test dumpjournal
+    ;;
+  *) echo "builder|runner|lava" >&2; exit 2 ;;
 esac

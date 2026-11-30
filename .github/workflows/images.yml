@@ -1,9 +1,21 @@
 name: images
-# Build, reproduce, publish, sign and verify the agl-ci builder + runner images.
-# PRs: build twice + compare only (no push, no signing, no id-token).
+# Build, reproduce, publish, sign and verify the agl-ci builder, runner and lava agent images.
+# PRs: build, compare, scan and start the images; no push, no signing, no id-token.
+#
+# Three images: builder (build tools), runner (builder + GitHub runner), lava (the test agent, docs/manual chapter 21).
+# Each is built twice (a, b) and both digests must match, so that anyone can reproduce a published image.
+#
+# Flow, in the order the jobs run:
+#   1. lint                      the same gate as every pull request (lint.yml)
+#   2. builder, builder-compare
+#   3. runner, runner-compare    runner is built FROM the builder of copy a
+#   4. lava, lava-compare        independent of the two others
+#   5. scan, smoke               the vulnerability bar, and "does it start", for all three (copy a)
+#   6. publish                   not for pull requests: push, sign without a key, attach SBOM and provenance
+#   7. verify                    a fresh machine checks signatures and attestations as a user would
 on:
   pull_request:
-    paths: [docker/**, policy/**, scripts/**, .github/workflows/images.yml]
+    paths: [docker/**, lava/**, policy/**, scripts/**, .github/workflows/images.yml]
   push:
     branches: [main]
     tags: ['v*']
@@ -19,7 +31,7 @@ permissions: {}
 
 env:
   REGISTRY: ghcr.io
-  NAMESPACE: ${{ github.repository }}   # ghcr.io/<owner>/<repo>/{builder,runner}
+  NAMESPACE: ${{ github.repository }}   # ghcr.io/<owner>/<repo>/{builder,runner,lava}
 
 jobs:
   lint:
@@ -82,9 +94,39 @@ jobs:
           echo "a=$a b=$b"; [ "$a" = "$b" ] || { echo "::error::runner is not reproducible"; exit 1; }
           echo "digest=$a" >> "$GITHUB_OUTPUT"
 
+  # The LAVA agent image, twice. It needs no other image, so it runs beside builder and runner. Each copy uploads the OCI
+  # archive and its digest for the jobs below.
+  lava:
+    name: lava (${{ matrix.n }})
+    needs: lint
+    strategy: { fail-fast: false, matrix: { n: [a, b] } }
+    runs-on: ubuntu-24.04
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: echo "digest=$(scripts/build-image.sh lava lava.tar)" > digest.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "lava-${{ matrix.n }}", path: "lava.tar\ndigest.txt", retention-days: 7 }
+
+  # Reproducibility gate: both copies must have the same digest. The digest is the output that "publish" must push.
+  lava-compare:
+    needs: lava
+    runs-on: ubuntu-24.04
+    permissions: { contents: read }
+    outputs: { digest: "${{ steps.cmp.outputs.digest }}" }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: 'lava-*', path: art }
+      - id: cmp
+        run: |
+          a=$(sed 's/^digest=//' art/lava-a/digest.txt); b=$(sed 's/^digest=//' art/lava-b/digest.txt)
+          echo "a=$a b=$b"; [ "$a" = "$b" ] || { echo "::error::lava is not reproducible"; exit 1; }
+          echo "digest=$a" >> "$GITHUB_OUTPUT"
+
   scan:
     name: cve scan (build bar)
-    needs: [builder-compare, runner-compare]
+    needs: [builder-compare, runner-compare, lava-compare]
     runs-on: ubuntu-24.04
     permissions: { contents: read }
     steps:
@@ -94,6 +136,8 @@ jobs:
         with: { name: builder-a, path: art/builder }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: runner-a, path: art/runner }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: lava-a, path: art/lava }
       - name: install grype (sha256-pinned)
         run: |
           . docker/pins.env
@@ -104,7 +148,7 @@ jobs:
         env: { FAIL_ON: "${{ inputs.build_fail_on }}" }
         run: |
           rc=0
-          for img in builder runner; do
+          for img in builder runner lava; do
             scripts/cve-scan.sh "oci-archive:art/$img/$img.tar" build "report/$img" || rc=1
             { echo "## $img"; cat "report/$img/cve-build.md"; } >> "$GITHUB_STEP_SUMMARY"
           done
@@ -115,7 +159,7 @@ jobs:
 
   smoke:
     name: smoke (start the images)
-    needs: [builder-compare, runner-compare]
+    needs: [builder-compare, runner-compare, lava-compare]
     runs-on: ubuntu-24.04
     permissions: { contents: read }
     steps:
@@ -125,14 +169,17 @@ jobs:
         with: { name: builder-a, path: art/builder }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: runner-a, path: art/runner }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: lava-a, path: art/lava }
       - run: |
           scripts/smoke-image.sh builder art/builder/builder.tar
           scripts/smoke-image.sh runner art/runner/runner.tar
+          scripts/smoke-image.sh lava art/lava/lava.tar
 
   publish:
     name: publish + sign
     if: github.event_name != 'pull_request'
-    needs: [builder-compare, runner-compare, scan, smoke]
+    needs: [builder-compare, runner-compare, lava-compare, scan, smoke]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -141,6 +188,7 @@ jobs:
     outputs:
       builder: ${{ steps.push.outputs.builder }}
       runner: ${{ steps.push.outputs.runner }}
+      lava: ${{ steps.push.outputs.lava }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -161,6 +209,8 @@ jobs:
         with: { name: builder-a, path: art/builder }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: runner-a, path: art/runner }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: lava-a, path: art/lava }
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
         with: { cosign-release: v2.6.5 }
       - run: scripts/install-sign-tools.sh && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
@@ -172,6 +222,7 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
           EXPECT_builder: ${{ needs.builder-compare.outputs.digest }}
           EXPECT_runner: ${{ needs.runner-compare.outputs.digest }}
+          EXPECT_lava: ${{ needs.lava-compare.outputs.digest }}
           BUILDER_ID: ${{ github.server_url }}/${{ github.workflow_ref }}
           SOURCE_URI: ${{ github.server_url }}/${{ github.repository }}
           SOURCE_COMMIT: ${{ github.sha }}
@@ -179,7 +230,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
-          for img in builder runner; do
+          for img in builder runner lava; do
             exp="EXPECT_$img"
             ref="$(scripts/publish-image.sh "$img" "art/$img/$img.tar" "$TAG" "${!exp}")"
             scripts/sign-image.sh "$ref" "art/$img/$img.tar"
@@ -201,6 +252,7 @@ jobs:
           TOKEN: ${{ github.token }}
           BUILDER: ${{ needs.publish.outputs.builder }}
           RUNNER: ${{ needs.publish.outputs.runner }}
+          LAVA: ${{ needs.publish.outputs.lava }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for ref in "$BUILDER" "$RUNNER"; do scripts/verify-release.sh "$ref"; done
+          for ref in "$BUILDER" "$RUNNER" "$LAVA"; do scripts/verify-release.sh "$ref"; done
