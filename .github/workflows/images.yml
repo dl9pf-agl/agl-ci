@@ -151,14 +151,16 @@ jobs:
         run: |
           rc=0
           for img in builder runner lava; do
+            echo "::group::scan $img"   # folded in the log: the report over all images follows below
             scripts/cve-scan.sh "oci-archive:art/$img/$img.tar" build "report/$img" || rc=1
+            echo "::endgroup::"
           done
           # One report over all images for people (chapter 09, "Reading the report"). The verdict against the bar is the one of
-          # the scans above; each image keeps its own full report in the artifact. The summary page gets what is above the long
-          # lists (it holds 1 MiB).
+          # the scans above; each image keeps its own full report in the artifact. The log shows it as plain text; the summary page
+          # gets the Markdown above the long lists (it holds 1 MiB).
           vex=(); for f in policy/vex/*.openvex.json; do if [ -f "$f" ]; then vex+=(--vex "$f"); fi; done
           python3 -I scripts/cve-report.py --out report/cve-summary.md ${vex[@]+"${vex[@]}"} builder=report/builder/cve-build.json \
-            runner=report/runner/cve-build.json lava=report/lava/cve-build.json > /dev/null || rc=1
+            runner=report/runner/cve-build.json lava=report/lava/cve-build.json || rc=1
           [ ! -f report/cve-summary.md ] || sed '/<details>/,$d' report/cve-summary.md >> "$GITHUB_STEP_SUMMARY"
           exit $rc
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
