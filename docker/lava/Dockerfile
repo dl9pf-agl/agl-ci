@@ -11,7 +11,7 @@
 #
 # Flow, in the order it is built:
 #   1. Debian from a dated package snapshot
-#   2. Python and its venv module
+#   2. all packages upgraded to the snapshot, then Python and its venv module
 #   3. the Python packages into /opt/lava, each checked against its hash
 #   4. releng-scripts at one commit, then our agent and its image list
 #   5. run as uid 1001 with the agent as the entry point
@@ -36,7 +36,11 @@ RUN rm -f /etc/apt/sources.list.d/debian.sources \
   > /etc/apt/sources.list.d/debian.sources \
  && echo 'Acquire::Check-Valid-Until "false"; Acquire::Retries "5";' > /etc/apt/apt.conf.d/99snapshot
 
-RUN apt-get update -qq && apt-get install -y --no-install-recommends ca-certificates python3 python3-venv \
+# First every package of the base image goes to the snapshot's version (dist-upgrade, see docker/builder/Dockerfile), then
+# Python is installed; the downloaded packages, the package lists and logs are removed at the end.
+RUN apt-get update -qq \
+ && apt-get dist-upgrade -y --no-install-recommends -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+ && apt-get install -y --no-install-recommends ca-certificates python3 python3-venv \
  && apt-get clean && rm -rf /var/lib/apt/lists/* /var/log/* /var/cache/ldconfig/aux-cache /var/cache/debconf/*-old /var/lib/dpkg/*-old
 
 # lavacli, jinja2 and what they need, in a venv of their own. --require-hashes: pip refuses any other file. --no-deps: only

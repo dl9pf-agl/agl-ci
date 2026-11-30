@@ -16,6 +16,7 @@ cosign release; Python packages are hash-locked (`pip install --require-hashes`)
 
 ## What makes the build deterministic
 - Base: `debian@sha256:...`; apt sources rewritten to `snapshot.debian.org/archive/debian/<SNAPSHOT>`.
+  Every image runs `apt-get dist-upgrade`, so all packages, those of the base image too, are at the snapshot's version.
 - `SOURCE_DATE_EPOCH` = last commit time; `rewrite-timestamp=true` on the OCI exporter clamps file mtimes.
 - `PYTHONDONTWRITEBYTECODE`, `pip --no-compile`: no `.pyc` with embedded mtimes.
 - Cleanup of logs, caches, `ldconfig` aux-cache, dpkg/debconf backups; fixed shadow `lastchg`.
