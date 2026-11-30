@@ -29,7 +29,7 @@ Each entry: decision, reason, alternatives not taken.
 | CVE scanning: Grype on the signed SPDX SBOM; sbom-cve-check / VulnScout for the Yocto track | Grype matches Debian advisories; sbom-cve-check is built for Yocto SPDX 3 (CPE/NVD) | Trivy (VEX support unclear), NVD-only matching on Debian (noisy) |
 | CVE policy: two selectable bars (build, release), both **report only** now (`policy/cve.env`, chapter 09) | Failing at release is too late, it should only catch zero-days between tag and release; fail early at build | One bar at release only; block from day one |
 | Waivers = reviewed OpenVEX files in the repo, always listed in the report | Suppressions stay auditable | Ignore lists in scanner config (invisible in the report) |
-| Weekly re-scan of released SBOMs (`scripts/recheck-sbom.sh`, planned, not written) | CRA ongoing vulnerability handling evidence | Scan at release only |
+| Weekly re-scan of signed SBOMs: of the images in use (`cve-weekly.yml`, since 2026-11-30); of releases not yet | CRA ongoing vulnerability handling evidence | Scan at release only |
 | Reviewers: solo now, 2 reviewers + no self-review once staffed; report marks `single-approver` | GitHub cannot block self-review with one person; weakness must be visible | Second account now; org team minimum 2 |
 | R1 reproducibility (needs Debian pinned for the release): third rebuild on the Debian server at release time; if the kit is not live the report says `R1 pending` | Independent infrastructure and operator | Hosted-only rebuild (same cloud, weaker independence); independent third party (R2, later) |
 
@@ -99,6 +99,7 @@ Each entry: decision, reason, alternatives not taken.
 | Decision | Reason | Alternatives considered |
 |---|---|---|
 | One distilled count per image: open = found - won't fix (distribution) - excluded by us; a fix not yet taken stays open | A person can judge what is left to act on without losing sight of the rest | Subtracting findings with a fix available (they are still in the image); counts per severity only; a bar before the numbers are understood |
+| A weekly scan of the signed SBOMs of the images in use, reporting what is new | New knowledge appears without a rebuild; no build turns red for it | Compare the daily builds (they are not what builds and hosts run); pull and scan the images (gigabytes, same result) |
 
 ## LAVA testing (decided 2026-11-27)
 | Decision | Reason | Alternatives considered |
