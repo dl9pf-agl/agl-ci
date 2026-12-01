@@ -36,6 +36,8 @@ drop_sidecar() {
   docker volume rm "$vol" >/dev/null 2>&1
 }
 
+# cleanup (runs on every exit): the sidecar and its objects, then the files this script made in its test folder, one by one,
+# and the empty folders. Nothing else is removed.
 cleanup() {
   drop_sidecar
   if [ -n "$work" ]; then

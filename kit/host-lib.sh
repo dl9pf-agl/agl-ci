@@ -19,12 +19,16 @@ R="${AGL_ROOT:-}"
 check_only=0; differ=0; pending=0; changed=0; todos=0; token_file=""
 pool=""   # trusted | untrusted: set by the script of a build role
 
+# die: a step failed or the host does not fit the role: say why and end with status 1. Nothing after it runs.
+# line: one report line, "<word> <text>" in fixed columns, so that the words can be read down the left edge.
+# todo: a line a person has to act on; counted for the summary, but it does not change the exit status.
 die()  { echo "STOPPED: $*" >&2; exit 1; }
 line() { printf '%-8s %s\n' "$1" "$2"; }
 todo() { line TODO "$1"; todos=$((todos + 1)); }
 
 # A have_ function that returns false says why in $why (one or more lines; never a value of runner.env, it holds secrets).
 why=""
+# show_why: print $why below a report line, every line of it indented; nothing when it is empty.
 show_why() { local indent='           '; [ -z "$why" ] || printf '%s%s\n' "$indent" "${why//$'\n'/$'\n'$indent}"; }
 
 # same_file <wanted file> <installed file>: false, with the difference in $why, when the two are not the same
@@ -102,6 +106,8 @@ update_checkout() {
 }
 
 # --- packages, Docker, kernel settings
+# have_packages: every package of $PACKAGES (set by the role script) is installed; names the first that is not.
+# make_packages: install them all (apt skips those present); no recommended extras, to keep the host small.
 have_packages() {
   local p
   for p in $PACKAGES; do
@@ -114,6 +120,9 @@ make_packages() {
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $PACKAGES
 }
 
+# have_docker: the daemon answers (an installed but stopped Docker counts as not there).
+# make_docker: install Debian's docker.io only when there is no docker command at all (another packaging is left alone), then
+# start the service now and at boot.
 have_docker() { docker info >/dev/null 2>&1; }
 make_docker() {
   command -v docker >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends docker.io
@@ -125,10 +134,14 @@ docker_step() {
   have_docker || { todo "no Docker yet: the remaining steps were not looked at"; finish; }
 }
 
+# The SCTP kernel module is not needed and has had vulnerabilities: "install sctp /bin/false" keeps it from being loaded
+# (chapter 18). sctp_conf: the file; have_sctp: the line is in it; make_sctp: write it.
 sctp_conf() { echo "$R/etc/modprobe.d/disable-sctp.conf"; }
 have_sctp() { grep -qx 'install sctp /bin/false' "$(sctp_conf)" 2>/dev/null; }
 make_sctp() { install -d -m 0755 "$(dirname "$(sctp_conf)")"; echo 'install sctp /bin/false' > "$(sctp_conf)"; }
 
+# Build node tuning (kit/sysctl): tuning_dst is the installed file; have_tuning compares it with the kit's, and the
+# difference becomes $why.
 tuning_dst() { echo "$R/etc/sysctl.d/90-agl-ci-cache.conf"; }
 have_tuning() { same_file "$repo/kit/sysctl/90-agl-ci-cache.conf" "$(tuning_dst)"; }
 # Only this file is applied: "sysctl --system" would also apply /etc/sysctl.conf, which Debian 13 ignores at boot.
@@ -166,6 +179,8 @@ exposure_note() {
   fi
 }
 
+# finish: the summary and the exit status of a host script. Status 3 when something still differs or is pending, so that a
+# caller (or a person) cannot mistake a report for a current host; 0 otherwise, also with TODO lines.
 finish() {
   echo
   echo "$changed changed, $differ differ, $pending pending, $todos TODO"
@@ -175,12 +190,18 @@ finish() {
 }
 
 # --- build hosts (the trusted and the untrusted role)
+# envfile: the settings of the runner slots, written by deploy.sh; it holds the GitHub token, so it is never printed.
+# stored KEY: one value of it, empty when the key or the file is missing.
 envfile() { echo "$R/etc/agl-runner/runner.env"; }
 stored() { sed -n "s/^$1=//p" "$(envfile)" 2>/dev/null || true; }
 # val KEY: what the host shall have: the environment when the variable is given (also empty), else what is stored
 val() { if [ -n "${!1+x}" ]; then printf '%s' "${!1}"; else stored "$1"; fi; }
+# cache_dir: the cache folder this host uses or shall use (see val), /srv/agl-cache when nothing says otherwise.
 cache_dir() { local c; c="$(val CACHE_DIR)"; echo "$R${c:-/srv/agl-cache}"; }
 
+# guard_build_host POOL: stop before anything changes when this host is not for this role. A host serves one pool only:
+# untrusted code must never reach the cache of trusted builds, and the download server never runs jobs. On a new host it only
+# announces that deploy.sh will ask for the token.
 guard_build_host() {   # $1 = trusted | untrusted
   local have; have="$(stored POOL)"
   [ -z "$have" ] || [ "$have" = "$1" ] || die "this host is in the $have pool; use the script of that role (a host never serves both)"
@@ -188,6 +209,8 @@ guard_build_host() {   # $1 = trusted | untrusted
   [ -f "$(envfile)" ] || [ -n "$token_file" ] || [ -n "${GH_TOKEN:-}" ] || line note "new host: deploy.sh will ask for the GitHub token"
 }
 
+# have_sysbox: Docker lists the runtime AND its three services run (a listed runtime with a dead service starts nothing).
+# make_sysbox: kit/sysbox.sh installs what is missing and runs its own checks.
 have_sysbox() {
   local r s
   r="$(docker info --format '{{range $n, $_ := .Runtimes}}{{println $n}}{{end}}')" || r=""
@@ -196,6 +219,7 @@ have_sysbox() {
 }
 make_sysbox() { "$repo/kit/sysbox.sh"; }
 
+# slot_numbers: 1 .. SLOTS + LINT_SLOTS as stored; the numbers of the units agl-runner@N and containers agl-rN.
 slot_numbers() {
   local s l; s="$(stored SLOTS)"; l="$(stored LINT_SLOTS)"
   seq 1 $(( ${s:-0} + ${l:-0} ))
@@ -240,6 +264,7 @@ slot_stale() {
   written="$(stat -c %Y "$R/opt/agl-runner/run-loop.sh" "$(envfile)" | sort -n | tail -1)"
   [ "$(date -d "$since" +%s)" -lt "$written" ]
 }
+# slot_busy N: the runner of slot N has a Runner.Worker process, i.e. runs a job. A slot without a container is not busy.
 slot_busy() { local p; p="$(docker top "agl-r$1" 2>/dev/null)" && grep -q Runner.Worker <<<"$p"; }
 
 # Restart stale slots, never one with a job.

@@ -35,6 +35,8 @@ fi
 # A given value that differs from what the running mirror has stops the script here, before anything is changed.
 mi() { docker inspect agl-mirror --format "$1" 2>/dev/null || true; }
 net_name() { case "$1" in default|bridge) echo "" ;; *) echo "$1" ;; esac; }   # empty: Docker's bridge with a published port
+# guard_mirror: see the comment above. Returns when nothing was given or the given values match; otherwise it stops with the
+# commands that would make the change by hand.
 guard_mirror() {
   local have want tls pair given copy root port env run
   have="$(mi '{{.HostConfig.NetworkMode}}')"
@@ -70,6 +72,8 @@ step "SCTP module blocked" sctp
 
 # --- cosign, the version of docker/pins.env (promote.sh verifies the builder's signatures with it)
 cosign_bin="$R/usr/local/bin/cosign"
+# have_cosign: the binary is there and has exactly the pinned sha256 (a wrong or older version fails).
+# make_cosign: download to a temporary file, check the sum BEFORE it gets its place, then install it.
 have_cosign() { [ -x "$cosign_bin" ] && echo "$COSIGN_LINUX_AMD64_SHA256  $cosign_bin" | sha256sum -c --status -; }
 make_cosign() {
   local t; t="$(mktemp)"
@@ -81,6 +85,8 @@ step "cosign $COSIGN_RELEASE" cosign
 
 # --- settings and tree
 promote="$R/etc/agl-release/promote.env"
+# promote.env holds the settings of the server. Only its existence is checked, and an existing file is never overwritten:
+# it contains what the owner filled in.
 have_promote() { [ -f "$promote" ]; }
 make_promote() { install -D -m 0600 "$repo/kit/release/promote.env.example" "$promote"; }
 step "/etc/agl-release/promote.env exists" promote
@@ -90,6 +96,8 @@ setting() {
   echo "${v:-$2}"
 }
 tree="$R$(setting RELEASE_ROOT /srv/agl-permanent)"
+# The published tree: one folder per area the web server offers. have_tree names the first missing one; make_tree creates them
+# (existing folders and their content are left alone).
 have_tree() {
   local d
   for d in dl sstate git staging release nightly; do [ -d "$tree/$d" ] || { why="missing folder: ${tree#"$R"}/$d"; return 1; }; done
@@ -103,6 +111,8 @@ clones() {
   printf '%s %s\n' agl-ucb "$R$(setting RELEASE_UCB_DIR /srv/agl-ucb)" agl-ucb "$R/root/agl-ucb" \
     meta-agl "$R/root/src-meta-agl" meta-agl-demo "$R/root/src-meta-agl-demo" meta-agl-devel "$R/root/src-meta-agl-devel" | sort -u
 }
+# have_clones: each pair of clones() exists as a git checkout. make_clones: clone the missing ones from GitHub over HTTPS
+# (read only); </dev/null keeps git from eating the list the loop reads.
 have_clones() {
   local n d
   while read -r n d; do [ -d "$d/.git" ] || { why="no clone of $n in ${d#"$R"}"; return 1; }; done < <(clones)
@@ -116,6 +126,8 @@ step "clones of agl-ucb and the layer repositories" clones
 # --- cron: only with real settings, or every job would fail each minute
 old_crons=(agl-release agl-pull-sync agl-git-mirrors)
 cron_dst="$R/etc/cron.d/agl-server"
+# The cron file of the server. It replaced three older files: while one of them is still there, jobs would run twice, so that
+# counts as not current. make_cron writes the new file first and only then MOVES the old ones aside (nothing is deleted).
 have_cron() {
   local o
   for o in "${old_crons[@]}"; do
@@ -142,6 +154,8 @@ port_of() { mi "{{range index .HostConfig.PortBindings \"$1/tcp\"}}{{.HostPort}}
 # shellcheck disable=SC2016  # the text of run.sh is searched, nothing is to expand here
 mirror_image="$(sed -n 's/^IMAGE="${MIRROR_IMAGE:-\(.*\)}"$/\1/p' "$repo/kit/mirror/run.sh")"
 mounts="$(mi '{{range .Mounts}}{{println .Destination}}{{end}}')"
+# have_mirror: the web server runs the pinned image, serves the three files of this checkout, publishes the asked ports and mounts
+# every folder of the tree. The first difference becomes $why.
 have_mirror() {
   local pair d now
   [ "$(mi '{{.State.Running}}')" = true ] || { why="the container agl-mirror is not running"; return 1; }
@@ -161,6 +175,8 @@ have_mirror() {
     grep -qx "/srv/mirror/$d" <<<"$now" || { why="the folder $d is not mounted"; return 1; }
   done
 }
+# make_mirror: run kit/mirror/run.sh again, which replaces the container (a short outage). Ports and host networking of the old
+# container are kept unless others are given, and a changed port is announced.
 make_mirror() {
   local port tls_port net old old_tls
   old="$(port_of 8080)"; old_tls="$(port_of 8443)"
