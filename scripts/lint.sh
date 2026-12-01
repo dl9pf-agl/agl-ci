@@ -8,7 +8,7 @@ mode="${LINT_MODE:-enforce}"; fail=0
 run() { echo "::group::$*"; "$@" || { echo "FAILED: $1"; fail=1; }; echo "::endgroup::"; }
 run actionlint -color
 if [ -n "${GH_TOKEN:-}" ]; then run zizmor --format=github .; else run zizmor --offline --format=github .; fi
-run shellcheck -x scripts/*.sh kit/*.sh kit/release/*.sh kit/mirror/*.sh ci/scripts/*.sh docker/builder/entrypoint.sh docker/runner/*.sh
+run shellcheck -x scripts/*.sh kit/*.sh kit/release/*.sh kit/mirror/*.sh kit/lava/*.sh ci/scripts/*.sh docker/builder/entrypoint.sh docker/runner/*.sh
 run ci/scripts/validate_test.sh   # quiet and --verbose output of validate.sh
 run kit/run-loop_test.sh   # which slot gets which label and limits (the lint slots)
 run kit/deploy_test.sh   # what a plain update keeps and how the old limit names become the RUNNER limits
@@ -26,6 +26,7 @@ run docker/runner/job-started_test.sh   # the job-started hook that keeps fork p
 run python3 lava/agent_test.py   # the lava agent: arrival check, one submit, results, and the token is never shown (fake lab, local server)
 run python3 scripts/cve-report_test.py   # the CVE report: what counts as open, our exclusions, the bar, what is new (made-up reports)
 run scripts/cve-weekly_test.sh   # the weekly scan of the signed SBOMs: pins, comparison, an image that fails (stub cosign and grype)
+run kit/lava/run_test.sh   # the start script of the LAVA agents: a good host, every refusal (stubs)
 run python3 ci/scripts/_matrix_test.py   # the matrix of a pull request is untrusted input: the validation must hold (needs PyYAML)
 run ci/scripts/nightly-collect_test.sh   # one public folder per nightly image, build.toml, sums, and what is refused
 run ci/scripts/nightly-finalize_test.sh   # the COMPLETE marker of a nightly, and what happens to leftovers
