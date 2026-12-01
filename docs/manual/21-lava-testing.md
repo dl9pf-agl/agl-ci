@@ -2,7 +2,7 @@
 
 *Read this if you want to know how a nightly image is tested on a LAVA lab, set that up, or find out why a test did not run.*
 
-Status (2026-11-27): **implemented**: the agent, its tests and the container image. **No start script yet, not deployed, never run
+Status (2026-12-01): **implemented**: the agent, its tests, the container image and its start script. **Not deployed, never run
 against a real LAVA server.** One image is listed: `meta-agl`, `qemux86-64`, `agl-image-minimal`, boot and `dumpjournal`.
 
 ## 1 How it works
@@ -104,8 +104,18 @@ newer.
 (chapter 03). Content: Debian slim, `lavacli` and `jinja2` from `docker/lava/requirements.txt`, releng-scripts at
 `RELENG_COMMIT` of `docker/pins.env` (our copy of the AGL repository) and `lava/agent.py` with `boards.toml`. It runs as uid
 1001, the owner of the result folders. No build tools, no GitHub runner and no Docker client: the container holds the lab token.
-A change of the agent or of `boards.toml` is a new image. The package must be made public (or the hosts must log in) before a
-host can pull it.
+A change of the agent or of `boards.toml` is a new image. The package can be pulled without a login (checked 2026-11-30).
+
+## 5b Starting the agents on a build host
+```
+sudo install -d -m 0700 /etc/agl-lava
+sudo install -m 0400 -o 1001 -g 1001 lab.toml /etc/agl-lava/lab.toml     # then remove your copy
+sudo LAVA_ARTIFACT_URL=<download server> kit/lava/run.sh                  # kit/lava/run.sh stop removes them
+```
+`run.sh` starts `LAVA_SLOTS` containers (`agl-lava1`, ...; default 2) without privileges, with a read-only root file system and
+only two mounts: the nightly area and the lab file. It refuses an untrusted host and a host with privileged sidecars. The image
+is the one pinned in `kit/lava/image.digest`, verified with cosign; a new image needs a new pin and a new run. A change of the
+settings is a new run. The host scripts do not manage the agents yet.
 
 ## 6 When nothing happens
 | Seen | Likely cause |
@@ -120,7 +130,8 @@ host can pull it.
 
 ## 7 Tests
 `python3 lava/agent_test.py` (part of `scripts/lint.sh`): a fake nightly area, a local web server, a fake lavacli and a fake
-generator; arrival check, single submit, every outcome, locks, and that the token is never shown. With
+generator; arrival check, single submit, every outcome, locks, and that the token is never shown. `kit/lava/run_test.sh` checks
+the start script with stub commands: a good host, every refusal, and that the lab file is never read. With
 `LAVACLI_REAL=<path to lavacli>` one more test runs the real tool against a local server that refuses the login.
 
 ## 7a Reading the code
@@ -138,4 +149,4 @@ rules; every class, function and test says what it does and why. Top to bottom:
 | `Lab` | every call of `lavacli`, and the token filter |
 
 ## 8 Not done
-The container's start script and deploy setting; the first job against the real lab; a comment on pull requests (needs pull request images to be published).
+A step of the host scripts for the agents; the first job against the real lab; a comment on pull requests (needs pull request images to be published).
