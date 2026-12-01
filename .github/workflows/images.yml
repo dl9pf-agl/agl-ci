@@ -49,7 +49,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - run: echo "digest=$(scripts/build-image.sh builder builder.tar)" > digest.txt
+      # The assignment is a command of its own, so that a failed build fails the job: in echo "$(...)" its status is lost.
+      - run: |
+          digest="$(scripts/build-image.sh builder builder.tar)"
+          echo "digest=$digest" > digest.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "builder-${{ matrix.n }}", path: "builder.tar\ndigest.txt", retention-days: 7 }
 
@@ -78,7 +81,10 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: builder-a, path: art }
-      - run: echo "digest=$(scripts/build-image.sh runner runner.tar art/builder.tar)" > digest.txt
+      # assignment first: a failed build must fail the job (see the builder job)
+      - run: |
+          digest="$(scripts/build-image.sh runner runner.tar art/builder.tar)"
+          echo "digest=$digest" > digest.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "runner-${{ matrix.n }}", path: "runner.tar\ndigest.txt", retention-days: 7 }
 
@@ -107,7 +113,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - run: echo "digest=$(scripts/build-image.sh lava lava.tar)" > digest.txt
+      # assignment first: a failed build must fail the job (see the builder job)
+      - run: |
+          digest="$(scripts/build-image.sh lava lava.tar)"
+          echo "digest=$digest" > digest.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "lava-${{ matrix.n }}", path: "lava.tar\ndigest.txt", retention-days: 7 }
 
