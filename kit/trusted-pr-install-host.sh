@@ -36,10 +36,13 @@ have_areas() {
   local d
   for d in nightly staging; do [ -d "$(cache_dir)/$d" ] || { why="missing folder: $(cache_dir)/$d"; return 1; }; done
 }
+# make_areas: root creates them; build jobs may not create folders directly in the cache.
 make_areas() { install -d -m 0755 "$(cache_dir)/nightly" "$(cache_dir)/staging"; }
 step "nightly and staging areas in the cache" areas
 
 cron_dst="$R/etc/cron.d/agl-builder"
+# The cron file of a builder (prune jobs). cron_text writes this checkout's path into the kit file; have_cron compares the
+# installed file with exactly that text, make_cron writes it with mode 0644 (cron ignores files that others may write).
 have_cron() { same_file <(cron_text builder.cron) "$cron_dst"; }
 make_cron() { install -d -m 0755 "$(dirname "$cron_dst")"; cron_text builder.cron > "$cron_dst"; chmod 0644 "$cron_dst"; }
 step "builder cron (/etc/cron.d/agl-builder)" cron
@@ -50,6 +53,9 @@ rs() { docker inspect agl-rsyncd --format "$1" 2>/dev/null || true; }
 rs_bind="${RSYNCD_BIND:-$(rs '{{range index .HostConfig.PortBindings "873/tcp"}}{{.HostIp}}{{end}}')}"
 rs_port="${RSYNCD_PORT:-$(rs '{{range index .HostConfig.PortBindings "873/tcp"}}{{.HostPort}}{{end}}')}"
 rs_allow="${RSYNCD_ALLOW:-$(rs '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^ALLOW=//p')}"
+# have_rsyncd: the running daemon is what this checkout and the given settings describe. In order: it runs; pinned image; same
+# configuration file (a container keeps the old one after a git pull); all four areas mounted; bind address, port and allowed
+# addresses. The first difference becomes $why.
 have_rsyncd() {
   local areas a
   [ "$(rs '{{.State.Running}}')" = true ] || { why="the container agl-rsyncd is not running"; return 1; }
@@ -66,6 +72,8 @@ have_rsyncd() {
   [ "$(rs '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^ALLOW=//p')" = "$rs_allow" ] ||
     { why="it allows other addresses than RSYNCD_ALLOW"; return 1; }
 }
+# make_rsyncd: create the daemon again with kit/mirror/rsyncd.sh (a pull that runs is cut off and retried later by the
+# download server). A changed port is announced, because the server's settings name the old one.
 make_rsyncd() {
   local old
   old="$(rs '{{range index .HostConfig.PortBindings "873/tcp"}}{{.HostPort}}{{end}}')"

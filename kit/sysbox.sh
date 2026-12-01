@@ -24,6 +24,8 @@ etc="${ETC:-/etc}"   # ETC is for kit/sysbox_test.sh only
 cfg="$etc/docker/daemon.json"; keep="$cfg.agl-before-sysbox"
 deb="sysbox-ce_${SYSBOX_VERSION}.linux_amd64.deb"
 
+# die: stop with a message. runtime_listed: Docker knows the runtime sysbox-runc, i.e. the installation is in place (the list is
+# read in full before grep, so that a failing docker command is not hidden by the pipe).
 die() { echo "sysbox: $*" >&2; exit 1; }
 runtime_listed() { local r; r="$(docker info --format '{{range $n, $_ := .Runtimes}}{{println $n}}{{end}}')" && grep -qx sysbox-runc <<<"$r"; }
 
@@ -42,6 +44,8 @@ ranges_ok() {
   sort -t: -k2,2n "$1" | awk -F: '$2 < end { print "overlapping range: " $0; bad = 1 } $2 + $3 > end { end = $2 + $3 } END { exit bad }'
 }
 
+# Steps 2 to 6 of the list at the top. It returns only after a successful installation that left containers, networks, firewall
+# rules and ports as they were; every other case ends in die. Work files stay in a new temporary directory for a later look.
 install_sysbox() {
   # 2. Refuse what cannot work, and do not touch a host while a job runs.
   [ "$(dpkg --print-architecture)" = amd64 ] || die "only amd64 is pinned"
