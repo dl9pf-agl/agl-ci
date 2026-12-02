@@ -311,9 +311,41 @@ jobs:
             -e NIGHTLY_STAGING="$nightly" -e NIGHTLY_DATE -e NIGHTLY_RUN_ID \
             --entrypoint /bin/bash "$KAS_CONTAINER_IMAGE" "$engine/nightly-finalize.sh"
 
-  # The only required status check of a caller repo.
+  # LAVA gate (docs/manual chapter 21, "Raising the bar"): can turn a nightly red when the lab test of an image fails.
+  # OFF by default, and two switches are needed: the caller sets the repository variable AGL_LAVA_RESULTS_URL (the download
+  # server), AND the image has gate_nightly other than "report" in lava/boards.toml. (gate_pr is the switch of the pull request
+  # runs, whose LAVA tests are not built yet; this job does not read it.)
+  #   needs / if     after a nightly in build mode whose image builds all passed (a failed build is red already);
+  #                  nightly-finalize is listed only to run after it
+  #   hosted runner  it needs no host and no token: it reads the published result files and nothing else
+  #   timeout        a test may take hours; 360 minutes is the limit of a hosted job. The run, and with it the concurrency
+  #                  group of the nightly, stays open that long.
+  lava-gate:
+    needs: [matrix, build, nightly-finalize]
+    if: ${{ !cancelled() && vars.AGL_LAVA_RESULTS_URL != '' && needs.matrix.outputs.tier == 'nightly' && needs.matrix.outputs.mode == 'build' && needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    permissions: { contents: read }
+    steps:
+      # the engine at the commit the caller pinned: gate.py and the boards.toml that sets the levels
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: agl-ci
+          persist-credentials: false
+      # exit 1 turns this job, and through "result" the whole run, red
+      - name: LAVA results
+        env:
+          AGL_LAVA_RESULTS_URL: ${{ vars.AGL_LAVA_RESULTS_URL }}
+          NIGHTLY_DATE: ${{ needs.matrix.outputs.nightly_date }}
+          MATRIX: ${{ needs.matrix.outputs.matrix }}
+        run: python3 -B agl-ci/lava/gate.py
+
+  # The only required status check of a caller repo. It fails when any job it needs failed or was cancelled; a skipped job
+  # (like lava-gate while it is switched off) does not count.
   result:
-    needs: [matrix, build, check-layer, nightly-finalize]
+    needs: [matrix, build, check-layer, nightly-finalize, lava-gate]
     if: always()
     runs-on: ubuntu-24.04
     permissions: {}
