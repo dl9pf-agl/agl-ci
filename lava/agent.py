@@ -7,8 +7,8 @@ What it is for
   lab to boot and test it, and writes the verdict beside the image. A LAVA result never fails a build here: it is a report.
 
 Where it reads and writes (all below --nightly)
-  <date>/<repo>/<machine>/<target>/        the image, written by nightly-collect.sh; only read
-  <date>/<repo>/<machine>/<target>.lava/   the result folder, created empty by nightly-collect.sh; the only place written
+  <date>/<repo>/<machine>/<target>/               the image, written by nightly-collect.sh; only read
+  <date>/<repo>/<machine>/<target>/lava-report/   the result folder, created empty by nightly-collect.sh; the only place written
     agent.lock       held while one agent works on this image
     job.yaml         the job description that was validated and submitted
     submit.started   written just before the submit; from then on there is never a second submit
@@ -296,7 +296,7 @@ class Agent:
         before the submit). When the time is over it becomes a result: "not-arrived" if the files did not reach the server,
         else "error".
         """
-        sums = lava.with_suffix("") / f"{board['target']}.SHA256SUMS"
+        sums = lava.parent / f"{board['target']}.SHA256SUMS"
         if not sums.is_file() or sums.is_symlink():
             return
         job_id, started = lava / "job.id", lava / "submit.started"
@@ -328,7 +328,7 @@ class Agent:
         that another agent holds. A surprise in one folder is logged and does not stop the others.
         """
         for board in self.boards:
-            for lava in sorted(self.nightly.glob(f"*/{board['repo']}/{board['machine']}/{board['target']}.lava")):
+            for lava in sorted(self.nightly.glob(f"*/{board['repo']}/{board['machine']}/{board['target']}/lava-report")):
                 date = lava.relative_to(self.nightly).parts[0]
                 if not DATE.fullmatch(date) or lava.is_symlink() or (lava / "result.toml").exists():
                     continue
