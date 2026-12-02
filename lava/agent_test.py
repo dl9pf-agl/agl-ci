@@ -159,6 +159,25 @@ class Case(unittest.TestCase):
         self.assertIn("--test dumpjournal", (self.lava / "job.yaml").read_text())
         self.assertIsNone(self.outcome())
 
+    def test_options_of_an_image_reach_the_generator(self):
+        """releng_args of boards.toml are given to create-jobs.py, before --test."""
+        (self.t / "boards.toml").write_text(BOARD + 'releng_args = ["--boot", "ramdisk", "--priority=low"]\n')
+        self.arrive()
+        self.state(state="Running")
+        self.run_round()
+        job = (self.lava / "job.yaml").read_text()
+        self.assertRegex(job, r"--boot ramdisk --priority=low --test dumpjournal")
+
+    def test_options_the_agent_sets_itself_are_refused(self):
+        """An image cannot override machine, address, files, name, tests or output; also not by an abbreviation."""
+        for bad in (["--kernel-img", "x"], ["--kern", "x"], ["--url=http://x"], ["-nfoo"], ["--test", "all"], ["--machine", "x"],
+                    ["-o", "x"], "--boot", [""], ["a\nb"]):
+            with self.subTest(bad=bad):
+                (self.t / "boards.toml").write_text(BOARD + f"releng_args = {json.dumps(bad)}\n")
+                with self.assertRaises(SystemExit) as raised:
+                    self.run_round()
+                self.assertIn("releng_args", str(raised.exception))
+
     def test_a_damaged_file_on_the_server_is_not_submitted(self):
         """A file with a wrong checksum is never tested, and in the end counts as not arrived."""
         self.arrive()
