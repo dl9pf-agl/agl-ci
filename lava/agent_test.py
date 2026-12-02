@@ -88,7 +88,7 @@ class Case(unittest.TestCase):
         self.nightly, self.server_root = self.t / "nightly", self.t / "server"
         image = self.nightly / "2026-11-27-0100/meta-agl/qemux86-64/agl-image-minimal"
         image.mkdir(parents=True)
-        self.lava = image.with_name(image.name + ".lava")
+        self.lava = image / "lava-report"
         self.lava.mkdir()
         files = {"bzImage": b"kernel", "rootfs.ext4.xz": b"rootfs"}
         for name, data in files.items():

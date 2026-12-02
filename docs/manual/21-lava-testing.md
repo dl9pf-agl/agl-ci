@@ -9,11 +9,11 @@ against a real LAVA server.** One image is listed: `meta-agl`, `qemux86-64`, `ag
 ```
 build host                                                  download server           LAVA lab
 nightly-collect.sh  <date>/<repo>/<machine>/<target>/  ---> pulled every minute  <--- the job downloads kernel
-                    <target>.lava/   (empty)                                          and root file system
+                    lava-report/   (empty, inside)                                    and root file system
 lava agent  (1) server serves the same SHA256SUMS; kernel and rootfs download and match
             (2) releng-scripts create-jobs.py -> lavacli jobs validate -> jobs submit (once)  -----> job
             (3) lavacli jobs show, until Finished; then results, jobs logs             <----------- results
-            (4) <target>.lava/: job.yaml, job.id, lava.log, result.toml ---> pulled like any new file
+            (4) <target>/lava-report/: job.yaml, job.id, lava.log, result.toml ---> pulled like any new file
 ```
 - The agent runs on the trusted build host in its own containers, several side by side. Each image is handled by the one that
   holds the lock of its result folder. **No GitHub job runs in these containers**, so no workflow can reach the lab token.
@@ -60,7 +60,7 @@ server never replaces a file it has (`--ignore-existing`), so the new result doe
 | `arrive_minutes` | how long to wait for the files on the download server (from the collect step) |
 | `job_minutes` | how long a submitted job may take, queue included, before it is cancelled |
 
-An image without an entry is not tested; its `.lava/` folder stays empty. To add one: the machine needs a releng template and,
+An image without an entry is not tested; its `lava-report/` folder stays empty. To add one: the machine needs a releng template and,
 for a board that boots over the network, its netboot files in the nightly (not collected today).
 
 ## 4 The token
@@ -120,8 +120,8 @@ settings is a new run. The host scripts do not manage the agents yet.
 ## 6 When nothing happens
 | Seen | Likely cause |
 |---|---|
-| no `.lava/` folder | the nightly was built by an engine without this change, or the collect step failed |
-| `.lava/` stays empty | no entry in `boards.toml`; no agent running; the sums file is missing |
+| no `lava-report/` folder | the nightly was built by an engine without this change, or the collect step failed |
+| `lava-report/` stays empty | no entry in `boards.toml`; no agent running; the sums file is missing |
 | log line `... trying again` | the stage is still within its time; the line names the reason |
 | `not-arrived` | the download server's pull is not working, or `--artifact-url` is wrong |
 | `error`, `create-jobs.py` | template or releng checkout problem |
