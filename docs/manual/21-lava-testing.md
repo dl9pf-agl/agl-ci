@@ -110,8 +110,11 @@ A change of the agent or of `boards.toml` is a new image. The package can be pul
 ```
 sudo install -d -m 0700 /etc/agl-lava
 sudo install -m 0400 -o 1001 -g 1001 lab.toml /etc/agl-lava/lab.toml     # then remove your copy
-sudo LAVA_ARTIFACT_URL=<download server> kit/lava/run.sh                  # kit/lava/run.sh stop removes them
+sudo install -m 0600 kit/lava/agent.env.example /etc/agl-lava/agent.env   # then edit LAVA_ARTIFACT_URL in it
+sudo kit/lava/run.sh                                                      # kit/lava/run.sh stop removes them
 ```
+The download server address is a setting of the host: it is read from `/etc/agl-lava/agent.env` (owner root, not writable by
+others, else `run.sh` refuses) or from the environment variable of the same name, which wins. It is never committed.
 `run.sh` starts `LAVA_SLOTS` containers (`agl-lava1`, ...; default 2) without privileges, with a read-only root file system and
 only two mounts: the nightly area and the lab file. It refuses an untrusted host and a host with privileged sidecars. The image
 is the one pinned in `kit/lava/image.digest`, verified with cosign; a new image needs a new pin and a new run. A change of the
