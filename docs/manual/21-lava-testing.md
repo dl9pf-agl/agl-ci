@@ -116,6 +116,7 @@ server never replaces a file it has (`--ignore-existing`), so the new result doe
 | `releng_machine` | the machine template of releng-scripts |
 | `kernel`, `rootfs` | file names in the image folder; both must be listed in its sums file |
 | `tests` | releng test names; the boot is always part of the job |
+| `releng_args` | optional: further options for `create-jobs.py` of this image, a list of strings, for example `["--boot", "ramdisk"]`. Images differ here (how they boot, tags of the device, extra files); look at `create-jobs.py --help` of the pinned releng-scripts. The agent refuses the options it sets itself (`--machine`, `--url`, `--kernel-img`, `--rootfs-img`, `--name`, `--test`, `--output`, also abbreviated), so that no key of this table is overridden. Files that an option names (such as `--dtb-img`) are **not** checked for arrival; they must be listed in the sums file and served like the kernel |
 | `arrive_minutes` | how long to wait for the files on the download server (from the collect step) |
 | `job_minutes` | how long a submitted job may take, queue included, before it is cancelled |
 

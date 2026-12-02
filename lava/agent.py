@@ -24,7 +24,7 @@ State and restarts
 Flow of one image, one step per round (Agent.round, then Agent.advance)
   1. the image folder has its sums file: wait until the download server serves the same sums file, then download the kernel and
      the root file system from there and compare their sha256 (the lab will fetch them from the same address)
-  2. create the job with releng-scripts, let LAVA validate it, and submit it ONCE
+  2. create the job with releng-scripts (with the options of the image, key releng_args), let LAVA validate it, and submit it ONCE
   3. ask for the job until it is finished, then fetch the test results and the log
   4. write result.toml
 
@@ -67,6 +67,13 @@ JOB = re.compile(r"\d+(\.\d+)?")
 TOKEN = re.compile(r"[A-Za-z0-9._~-]{8,}")
 # the keys of a boards.toml entry that become parts of paths, addresses or command arguments
 NAMES = ("repo", "machine", "target", "releng_machine", "kernel", "rootfs")
+# What the agent gives to create-jobs.py itself, so that "releng_args" of an image cannot change it. A long option is refused
+# when it is the start of one of these, because argparse accepts "--kern" for "--kernel-img"; a short one when it starts with
+# one of the letters (argparse accepts "-nNAME"). The keys of boards.toml that set them are named in the message.
+RESERVED_LONG = {"--machine": "releng_machine", "--url": "the download server", "--kernel-img": "kernel",
+                 "--rootfs-img": "rootfs", "--name": "the agent", "--test": "tests", "--output": "the agent",
+                 "--help": "nothing", "--version": "nothing"}
+RESERVED_SHORT = {"-u": "the download server", "-n": "the agent", "-o": "the agent", "-h": "nothing", "-v": "nothing"}
 
 
 class Failed(Exception):
@@ -157,6 +164,24 @@ class Agent:
             for key in NAMES:
                 if not NAME.fullmatch(board[key]):
                     raise SystemExit(f"lava agent: bad {key} in {boards}: {board[key]!r}")
+            self.check_releng_args(board, boards)
+
+    @staticmethod
+    def check_releng_args(board, boards):
+        """Stop the program (SystemExit) when "releng_args" of an image is not a list of plain strings, or sets an option that
+        the agent sets itself (RESERVED_LONG, RESERVED_SHORT): that key of boards.toml would be silently overridden.
+
+        board: one entry of boards.toml. boards: its file name, for the message.
+        """
+        args = board.get("releng_args", [])
+        if not isinstance(args, list) or not all(isinstance(a, str) and 0 < len(a) <= 200 and "\n" not in a for a in args):
+            raise SystemExit(f"lava agent: releng_args of {board['target']} in {boards} must be a list of short strings")
+        for arg in args:
+            long_start = arg.startswith("--") and len(arg) > 2
+            clash = [k for k in RESERVED_LONG if long_start and k.startswith(arg.split("=", 1)[0])]
+            if clash or (arg.startswith("-") and not arg.startswith("--") and arg[:2] in RESERVED_SHORT):
+                raise SystemExit(f"lava agent: releng_args of {board['target']} in {boards}: {arg!r} is set by the agent itself "
+                                 f"(from the keys of boards.toml or the agent): leave it out")
 
     def log(self, text):
         """One line on standard output (the container log), filtered."""
@@ -236,10 +261,12 @@ class Agent:
         reason = self.arrived(url, sums.name, sums.read_bytes(), [board["kernel"], board["rootfs"]])
         if reason:
             raise Failed(reason)
-        # releng-scripts turns machine, file addresses and test names into the job description
+        # releng-scripts turns machine, file addresses and test names into the job description; releng_args are the further
+        # options of this image (for example how it boots), put before --test, which takes a list
         cmd = [sys.executable, "-B", str(self.releng / "utils/create-jobs.py"), "--machine", board["releng_machine"],
                "--url", url, "--kernel-img", board["kernel"], "--rootfs-img", board["rootfs"],
-               "--name", f"AGL-nightly-{date}-{board['target']}-{board['machine']}", "--test", *board["tests"]]
+               "--name", f"AGL-nightly-{date}-{board['target']}-{board['machine']}",
+               *board.get("releng_args", []), "--test", *board["tests"]]
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
         if p.returncode:
             raise Failed(f"create-jobs.py: {p.stderr.strip()[-500:]}")
