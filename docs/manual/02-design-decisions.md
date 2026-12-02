@@ -99,7 +99,7 @@ Each entry: decision, reason, alternatives not taken.
 | Decision | Reason | Alternatives considered |
 |---|---|---|
 | One distilled count per image: open = found - won't fix (distribution) - excluded by us; a fix not yet taken stays open | A person can judge what is left to act on without losing sight of the rest | Subtracting findings with a fix available (they are still in the image); counts per severity only; a bar before the numbers are understood |
-| A weekly scan of the signed SBOMs of the images in use, reporting what is new | New knowledge appears without a rebuild; no build turns red for it | Compare the daily builds (they are not what builds and hosts run); pull and scan the images (gigabytes, same result) |
+| A weekly scan of the signed SBOMs of the images in use, reporting what is new | New knowledge appears without a rebuild; no build turns red for it | Compare the daily builds (they are not what builds and hosts run); pull and scan the images (gigabytes; and for Go programs the better result, see chapter 09) |
 
 ## LAVA testing (decided 2026-11-27)
 | Decision | Reason | Alternatives considered |
