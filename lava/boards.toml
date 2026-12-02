@@ -4,6 +4,10 @@
 # releng_machine: the machine template of releng-scripts; kernel, rootfs: file names in that folder; tests: releng test names
 # (the boot is always part of the job). arrive_minutes: how long to wait for the files on the download server.
 # job_minutes: how long a submitted job may take, queue included, before it is cancelled.
+# gate_nightly, gate_pr: may a failed result turn the run red? One key for nightly runs and one for pull request runs, so
+# that each can be switched on alone: "report" (never; the default), "tests" (a failed or incomplete job), "strict" (anything
+# but a pass). Read by lava/gate.py, not by the agent (chapter 21, "Raising the bar"). gate_pr has no effect until LAVA runs
+# for pull requests exist.
 # releng_args (optional): further options for create-jobs.py, for this image only, as a list of strings, for example
 # ["--boot", "ramdisk"]. Not the ones the agent sets itself (--machine, --url, --kernel-img, --rootfs-img, --name, --test).
 
@@ -17,3 +21,5 @@ rootfs = "agl-image-minimal-qemux86-64.ext4.xz"
 tests = ["dumpjournal"]
 arrive_minutes = 120
 job_minutes = 240
+gate_nightly = "report"
+gate_pr = "report"

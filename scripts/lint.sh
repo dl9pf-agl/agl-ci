@@ -23,6 +23,7 @@ run kit/mirror/git-refresh_test.sh   # the git mirror refresh of the download se
 run kit/release/run_test.sh   # the cron entry of the download server: which script each word calls and where it logs (stubs)
 run kit/release/latest-nightly_test.sh   # nightly/latest: newest nightly with an image, never dead (fake tree)
 run docker/runner/job-started_test.sh   # the job-started hook that keeps fork pull requests off the trusted hosts (needs python3)
+run python3 lava/gate_test.py   # the lava gate: report by default, each level and key, late and missing results (local server)
 run python3 lava/agent_test.py   # the lava agent: arrival check, one submit, results, and the token is never shown (fake lab, local server)
 run python3 scripts/cve-report_test.py   # the CVE report: what counts as open, our exclusions, the bar, what is new (made-up reports)
 run scripts/cve-weekly_test.sh   # the weekly scan of the signed SBOMs: pins, comparison, an image that fails (stub cosign and grype)

@@ -57,7 +57,8 @@ agent containers  agl-lava1, agl-lava2   started by kit/lava/run.sh, image lava@
   lava/agent.py   one round every 60 s, for each image of boards.toml that has <target>/lava-report/ and no result.toml
      1 arrive   the download server serves the same SHA256SUMS as the local folder; kernel and root file system are
      |          downloaded from it and match their sums                             (waits up to arrive_minutes)
-     2 submit   releng-scripts utils/create-jobs.py > job.yaml > lavacli jobs validate > lavacli jobs submit
+     2 submit   releng-scripts utils/create-jobs.py (options: releng_args of the image) > job.yaml > lavacli jobs validate
+     |          > lavacli jobs submit
      |          submit.started is written first, job.id after: the submit is never repeated
      3 follow   lavacli jobs show until Finished (up to job_minutes) ----------------------> LAVA lab runs the job:
      |          then the test results and lavacli jobs logs  <----------------------------   boots the image, tests
@@ -117,6 +118,7 @@ server never replaces a file it has (`--ignore-existing`), so the new result doe
 | `kernel`, `rootfs` | file names in the image folder; both must be listed in its sums file |
 | `tests` | releng test names; the boot is always part of the job |
 | `releng_args` | optional: further options for `create-jobs.py` of this image, a list of strings, for example `["--boot", "ramdisk"]`. Images differ here (how they boot, tags of the device, extra files); look at `create-jobs.py --help` of the pinned releng-scripts. The agent refuses the options it sets itself (`--machine`, `--url`, `--kernel-img`, `--rootfs-img`, `--name`, `--test`, `--output`, also abbreviated), so that no key of this table is overridden. Files that an option names (such as `--dtb-img`) are **not** checked for arrival; they must be listed in the sums file and served like the kernel |
+| `gate_nightly`, `gate_pr` | optional, default `report`: may a failed result turn the nightly run, or the pull request run, red; see 5c |
 | `arrive_minutes` | how long to wait for the files on the download server (from the collect step) |
 | `job_minutes` | how long a submitted job may take, queue included, before it is cancelled |
 
@@ -179,6 +181,27 @@ others, else `run.sh` refuses) or from the environment variable of the same name
 only two mounts: the nightly area and the lab file. It refuses an untrusted host and a host with privileged sidecars. The image
 is the one pinned in `kit/lava/image.digest`, verified with cosign; a new image needs a new pin and a new run. A change of the
 settings is a new run. The host scripts do not manage the agents yet.
+
+## 5c Raising the bar: a LAVA result can turn a run red
+Prepared, **switched off**; until it is switched on, a LAVA result never fails a build. The two kinds of run have a switch each,
+so that one can be turned on without the other:
+- **nightly runs:** the caller repository sets the variable `AGL_LAVA_RESULTS_URL` to the download server (public: it appears in
+  the run log) and the image has `gate_nightly` other than `report` in `lava/boards.toml`; then the caller pins that `agl-ci`
+  commit. `layer-ci.yml` runs the job `lava-gate` after a nightly whose builds all passed.
+- **pull request runs:** `gate_pr` of the image. It has no effect yet: LAVA does not run for pull requests (see "8 Not done").
+
+| level | Red when | Only a warning |
+|---|---|---|
+| `report` (default) | never; the result is not waited for | |
+| `tests` | `fail`, `incomplete` | `not-arrived`, `error`, no result in time |
+| `strict` | anything but `pass`, also no result in time | |
+
+Suggested order: weeks of `report`, then `tests`, then `strict` once the lab and the pull are proven. The job reads the
+published `<target>/lava-report/result.toml` and needs no token. It waits up to `arrive_minutes` + `job_minutes`, at most 350
+minutes, and holds the nightly's concurrency group that long. A wrong level in either key stops it with exit status 2.
+
+**Trust:** the result files are written on the build host, where build jobs can write too. The gate catches broken images; it
+is no proof against a build that fakes its own result. Do not gate untrusted builds on it.
 
 ## 6 When nothing happens
 | Seen | Likely cause |
