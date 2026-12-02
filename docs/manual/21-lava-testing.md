@@ -2,8 +2,8 @@
 
 *Read this if you want to know how a nightly image is tested on a LAVA lab, set that up, or find out why a test did not run.*
 
-Status (2026-12-01): **implemented**: the agent, its tests, the container image and its start script. **Not deployed, never run
-against a real LAVA server.** One image is listed: `meta-agl`, `qemux86-64`, `agl-image-minimal`, boot and `dumpjournal`.
+Status (2026-12-02): **implemented**: the agent, its tests, the container image and its start script. One job has run against the
+real lab, from a developer machine (job 37345, `pass`). **The agents do not run on a build host yet.** One image is listed: `meta-agl`, `qemux86-64`, `agl-image-minimal`, boot and `dumpjournal`.
 
 ## 1 How it works
 ```
@@ -19,7 +19,66 @@ lava agent  (1) server serves the same SHA256SUMS; kernel and rootfs download an
   holds the lock of its result folder. **No GitHub job runs in these containers**, so no workflow can reach the lab token.
 - It has no queue and no database: the files in the result folder are its state. It looks at every unfinished image once per
   round (default every 60 s), so a restart goes on where it stopped.
-- A LAVA result never fails a build. Pull request images are not tested (they are not published today).
+- A LAVA result never fails a build. **Only nightly images are tested.** Pull request images are not (they are not published,
+  see "8 Not done").
+
+## 1a The call graph, from the build to the test
+Read it top to bottom. The right column says where a step runs.
+
+```
+meta-agl  ci.yml      cron 01:17 UTC (GitHub starts it hours late), or started by hand        GitHub
+  | uses  agl-ci  layer-ci.yml  at the commit that ci.yml pins
+  v
+layer-ci.yml
+  matrix        verify-release.sh checks the signature of the builder image (ci/builder.digest);      GitHub runner
+  |             _matrix.py lists the images of the tier
+  +--> check-layer     check-layer.sh                                                                 build host
+  +--> build, one job per image                                                                       build host, pool agl-pr
+  |      checkout.sh > fetch.sh > validate.sh > build.sh (kas in the builder image)                   a runner container
+  |      > vulnscout-scan.sh > collect.sh                                                              with a Sysbox sidecar
+  |            collect.sh runs, as root in the builder image:  nightly-collect.sh
+  |            it writes  <cache>/nightly/<date>/<repo>/<machine>/<target>/
+  |                           the image files, the kernel, build.toml, report-*/, <target>.SHA256SUMS
+  |                       <target>/lava-report/     EMPTY, owner uid 1001: "test this image"
+  +--> nightly-finalize     writes <date>/COMPLETE once every build of the run is done
+  |
+  |  every minute, the download server pulls over rsync (read-only, private network)
+  |     builder:  kit/mirror/rsyncd.sh   (container agl-rsyncd, the folder nightly/)
+  v     download server:  cron > kit/release/run.sh nightly > kit/mirror/pull-sync.sh > latest-nightly.sh
+download server  http://<download server>/nightly/<date>/<repo>/<machine>/<target>/   (nginx, autoindex)
+  |            the link nightly/latest points at the newest run that has an image
+  |
+  |  the same files are read by two parties over HTTP:
+  |     the agent (the SHA256SUMS file only)           the LAVA lab (kernel and root file system)
+  v                                                                          ^
+agent containers  agl-lava1, agl-lava2   started by kit/lava/run.sh, image lava@digest     build host, pool agl-pr
+  |   settings: /etc/agl-lava/agent.env (address)   /etc/agl-lava/lab.toml (url, user, token)
+  v
+  lava/agent.py   one round every 60 s, for each image of boards.toml that has <target>/lava-report/ and no result.toml
+     1 arrive   the download server serves the same SHA256SUMS as the local folder; kernel and root file system are
+     |          downloaded from it and match their sums                             (waits up to arrive_minutes)
+     2 submit   releng-scripts utils/create-jobs.py > job.yaml > lavacli jobs validate > lavacli jobs submit
+     |          submit.started is written first, job.id after: the submit is never repeated
+     3 follow   lavacli jobs show until Finished (up to job_minutes) ----------------------> LAVA lab runs the job:
+     |          then the test results and lavacli jobs logs  <----------------------------   boots the image, tests
+     4 write    lava-report/lava.log, then result.toml (written whole, token filtered)
+  |
+  |  the next pull of the download server copies the new files (never agent.lock)
+  v
+download server  .../<target>/lava-report/{job.yaml, job.id, lava.log, result.toml}
+```
+
+What happens when a step fails is in the docstring of `lava/agent.py` and in "6 When nothing happens". In short: a step that
+raises is tried again every round until the time of its stage is over (`arrive_minutes`, `job_minutes`); then it becomes a
+result (`not-arrived`, `incomplete` or `error`). The only exception is the submit: it is never repeated.
+
+**What starts a test.** An agent tests an image when all of these hold: the image has an entry in `boards.toml`; its folder has
+`lava-report/` without `result.toml` (nightlies built before 2026-12-02 have none and are never tested); the sums file is there;
+no other agent holds the lock. Nothing else triggers it: no webhook, no queue, no call from the build.
+
+**What runs today (2026-12-02).** The build to download-server part runs with every nightly. The `lava-report/` folder is made
+by nightlies of callers that pin `agl-ci` `4d1909b` or later. The agent container has not been started on a host. The path from
+the agent code to the lab was proved from a developer machine with `lava/agent.py`, releng-scripts and `lavacli` (job 37345).
 
 ## 2 The files of a result folder
 | File | Written | Meaning |
@@ -152,4 +211,16 @@ rules; every class, function and test says what it does and why. Top to bottom:
 | `Lab` | every call of `lavacli`, and the token filter |
 
 ## 8 Not done
-A step of the host scripts for the agents; the first job against the real lab; a comment on pull requests (needs pull request images to be published).
+- A step of the host scripts for the agents (today: `kit/lava/run.sh` by hand, see 5b).
+- Agents running on a build host, and the first nightly tested by them.
+- **TODO: extend LAVA to pull request runs.** Today a pull request (tier `push-pr`) builds and publishes nothing: the image
+  stays on the runner. Two things are missing:
+  1. **Pull request runs must upload their images to the staging area** of the build host, a place the agents and the download
+     server can read, with a folder per pull request and commit. That needs its own folder layout, a clean-up, and a decision
+     for pull requests of forks: their images must not reach the lab that holds the token, so only pull requests of the
+     repository itself (pool `agl-pr`) qualify.
+  2. **A LAVA run must report its result to the GitHub pull request**, as a check or a comment. The agent must not hold a
+     GitHub token (no workflow code and no token in its container), so the report has to come from a job of the workflow that
+     waits for `result.toml` on the download server and posts it with the token of its own run. The nightly runs need no
+     such report: their result is the file.
+- The first job from a build host to the real lab, and the arrival of its folder on the download server.
