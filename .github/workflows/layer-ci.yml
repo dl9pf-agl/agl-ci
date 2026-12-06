@@ -343,7 +343,9 @@ jobs:
         run: python3 -B agl-ci/lava/gate.py
 
   # The only required status check of a caller repo. It fails when any job it needs failed or was cancelled; a skipped job
-  # (like lava-gate while it is switched off) does not count.
+  # (like lava-gate while it is switched off) does not count. It keeps always() on purpose, so that it also runs on a
+  # cancelled run, and it ends RED there: a required check that is skipped counts as passed for the ruleset, so a cancelled
+  # run (nothing built or verified) would look mergeable. Red on cancel = "not verified".
   result:
     needs: [matrix, build, check-layer, nightly-finalize, lava-gate]
     if: always()
