@@ -115,7 +115,7 @@ job for the nightly tier only) makes the step `collect` (`ci/scripts/collect.sh`
 reason). It builds the image folder in the hidden `NIGHTLY_STAGING/.<date>.partial/` and then moves it, in one rename, to
 `NIGHTLY_STAGING/<date>/<repo>/<machine>/<target>/`. So an image is public as soon as its own build is done (2026-11-26: a test
 lab waits for it; before, the run was published as a whole, when the slowest image was done). The folder holds everything of one
-image: its files, the kernel and boot files, `report-trowl/`, `report-vulnscout/`, `build.toml` (repo, commit, run address, builder image), `<target>-<machine>.kas.yml` (below) and
+image: its files, the kernel and boot files, `report-trowl/`, `report-vulnscout/`, `build.toml` (repo, commit, run address, builder image), `resolved-pins.yml` (the commit of every repo of the tree the image was built from, in the format of `kas/pins.yml`; use it in place of `kas/pins.yml` to rebuild, see chapter 15 M20), `<target>-<machine>.kas.yml` (below) and
 `<target>.SHA256SUMS`. The job `nightly-finalize` writes `<date>/COMPLETE` once every build job of the run succeeded; a run with a
 failed image publishes the others and never gets the marker. The download server pulls every minute
 (`kit/release/run.sh nightly`) and then points the link `nightly/latest` at the newest run that has at least one image

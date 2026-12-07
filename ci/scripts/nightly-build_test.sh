@@ -22,10 +22,11 @@ mkrepo() {
 # run_nightly TREE [VAR=value ...]: run the block in a clean environment with a stub docker function (like release-build_test.sh).
 run_nightly() {
   local tree="$1"; shift
+  # shellcheck disable=SC2016  # the single quotes are meant: $TEST_ENGINE expands inside the child shell, which gets it through "$@"
   env -i PATH="$PATH" "$@" bash -c '
     set -euo pipefail
     docker() { printf "DOCKER %s\n" "$*"; }
-    TARGET=agl-image-minimal; MACHINE=qemux86-64; AGL_SCOPE=meta-agl; ENGINE=/ci/scripts; TREE="'"$tree"'"
+    TARGET=agl-image-minimal; MACHINE=qemux86-64; AGL_SCOPE=meta-agl; ENGINE="${TEST_ENGINE:-/ci/scripts}"; TREE="'"$tree"'"
     '"$nightly_step"'
   ' 2>&1
 }
@@ -56,5 +57,17 @@ case "$out" in *"-e NIGHTLY_COMMIT=$commit"*"--repo meta-agl-demo") ok "IMAGE_RE
 # 4. Without IMAGE_REPO: refused.
 out="$(run_nightly "$tree" AGL_NIGHTLY=1 AGL_SSTATE_DIR=/srv/agl-cache/sstate KAS_CONTAINER_IMAGE=b)"; rc=$?
 if [ "$rc" -ne 0 ] && grep -q 'IMAGE_REPO is not set' <<<"$out"; then ok "a nightly without IMAGE_REPO is refused"; else bad "missing IMAGE_REPO accepted: $out"; fi
+
+# 5. The written-out pins (M20): the step runs $ENGINE/resolved-pins.sh in the tree and leaves the output in
+#    $TREE/build/resolved-pins.yml for nightly-collect.sh. A failing script only warns and leaves no file; the docker run still happens.
+eng="$t/engine"; mkdir -p "$eng"
+printf '#!/bin/sh\necho "pins from the stub"\n' > "$eng/resolved-pins.sh"; chmod +x "$eng/resolved-pins.sh"
+tree="$t/pins"; mkdir -p "$tree"; mkrepo "$tree" meta-agl >/dev/null
+out="$(run_nightly "$tree" AGL_NIGHTLY=1 IMAGE_REPO=meta-agl NIGHTLY_DATE=2026-11-26-0300 AGL_SSTATE_DIR=/srv/agl-cache/sstate KAS_CONTAINER_IMAGE=b TEST_ENGINE="$eng")"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$tree/build/resolved-pins.yml" 2>/dev/null)" = "pins from the stub" ] && ! grep -q 'warning' <<<"$out"; then ok "the step writes resolved-pins.yml into the tree"; else bad "pins file not written: $out"; fi
+printf '#!/bin/sh\nexit 3\n' > "$eng/resolved-pins.sh"
+tree="$t/pins-fail"; mkdir -p "$tree"; mkrepo "$tree" meta-agl >/dev/null
+out="$(run_nightly "$tree" AGL_NIGHTLY=1 IMAGE_REPO=meta-agl NIGHTLY_DATE=2026-11-26-0300 AGL_SSTATE_DIR=/srv/agl-cache/sstate KAS_CONTAINER_IMAGE=b TEST_ENGINE="$eng")"; rc=$?
+if [ "$rc" -eq 0 ] && [ ! -e "$tree/build/resolved-pins.yml" ] && grep -q 'could not write out the resolved pins' <<<"$out" && grep -q '^DOCKER run' <<<"$out"; then ok "a failing resolved-pins.sh warns, leaves no file and the collect goes on"; else bad "failure of resolved-pins.sh not handled: $out"; fi
 
 if [ "$fails" -eq 0 ]; then echo "all tests passed"; else echo "$fails test(s) failed"; exit 1; fi

@@ -18,7 +18,8 @@
 #   NIGHTLY_RUN_ID    id of this nightly run (default: GITHUB_RUN_ID, else "local"); all images of one run must carry it
 #
 # The layout (public): <date>/<repo>/<machine>/<target>/ holds everything of one image: its files, the kernel and boot files,
-# the scanner reports, build.toml (repo, commit, run, builder) and <target>.SHA256SUMS. The folder appears in one step, complete. A consumer
+# the scanner reports, build.toml (repo, commit, run, builder), resolved-pins.yml (when the job wrote one: the commit of every repo
+# the image was built from, in the format of kas/pins.yml, to rebuild it) and <target>.SHA256SUMS. The folder appears in one step, complete. A consumer
 # that reads it through the download server (a LAVA job) waits until the sums file is there AND verifies, and retries otherwise.
 # The run as a whole is complete when <date>/COMPLETE exists (nightly-finalize.sh, after every build job of the run).
 #
@@ -27,7 +28,8 @@
 #   2. guard: a complete nightly, the directory of ANOTHER run, or an image that is already there: refuse (nothing is deleted)
 #   3. select the files: the image's own plain-named files and the machine's kernel/boot files
 #   4. copy them into the hidden work directory .<date>.partial (links resolved), add report-trowl/ and report-vulnscout/ if the
-#      scanners wrote them, then build.toml and the sums file
+#      scanners wrote them, then build.toml, resolved-pins.yml (if $AGL_TREE/build/resolved-pins.yml exists; collect.sh writes
+#      it) and the sums file, which therefore lists and verifies it
 #   5. publish: move the finished folder to its public place (one rename on one file system: atomic, nothing half written shows)
 #   6. create the empty folder lava-report/ inside it, for the results of a test lab
 set -euo pipefail
@@ -118,6 +120,13 @@ done
 
 # What was built, for whoever tests the image later; then the sums of every file in the folder (the sums file not itself).
 printf 'repo = "%s"\ncommit = "%s"\nrun = "%s"\nbuilder = "%s"\n' "$repo" "$commit" "$run_url" "$builder" > "$work/build.toml"
+# The written-out pins of this build (optional, see the header): copied before the sums are taken. Without the file the nightly
+# is still published, only without its pins.
+if [ -f "$tree/build/resolved-pins.yml" ]; then
+  cp "$tree/build/resolved-pins.yml" "$work/resolved-pins.yml"
+else
+  echo "nightly-collect: note: no $tree/build/resolved-pins.yml, the folder will not have resolved-pins.yml" >&2
+fi
 ( cd "$work" && find . -type f ! -name "$target.SHA256SUMS" -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum -- ) > "$part/sums.tmp"
 mv "$part/sums.tmp" "$work/$target.SHA256SUMS"
 total="$(du -sh "$work" | cut -f1)"

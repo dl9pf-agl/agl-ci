@@ -74,6 +74,16 @@ mkdir -p "$t/stage/2026-11-26-0400"; : > "$t/stage/2026-11-26-0400/COMPLETE"
 out="$(collect "$t/tree4" third-image NIGHTLY_DATE=2026-11-26-0400)"; rc=$?
 if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'already complete'; then ok "a complete nightly is refused"; else bad "complete nightly accepted: $out"; fi
 
+# 5b. The written-out pins (M20): with $tree/build/resolved-pins.yml the image folder gets resolved-pins.yml, listed in the sums
+#     and verified with them; test 1 above (no such file) shows that the collect still works without it and has no such file.
+if [ ! -e "$dest/resolved-pins.yml" ]; then ok "no pins file in the tree: the folder has no resolved-pins.yml (and the collect still worked)"; else bad "resolved-pins.yml appeared from nowhere"; fi
+mkdeploy "$t/treep" agl-image-minimal kernel-P
+printf 'header:\n  version: 22\noverrides:\n  repos:\n    meta-agl:\n      commit: %s\n' "$C" > "$t/treep/build/resolved-pins.yml"
+out="$(collect "$t/treep" agl-image-minimal NIGHTLY_DATE=2026-12-01-0900)"; rc=$?
+destp="$t/stage/2026-12-01-0900/meta-agl/$M/agl-image-minimal"
+if [ "$rc" -eq 0 ] && cmp -s "$t/treep/build/resolved-pins.yml" "$destp/resolved-pins.yml"; then ok "resolved-pins.yml of the tree is copied into the image folder"; else bad "pins file not copied: $out"; fi
+if (cd "$destp" && sha256sum -c --quiet agl-image-minimal.SHA256SUMS >/dev/null 2>&1) && grep -q ' resolved-pins.yml$' "$destp/agl-image-minimal.SHA256SUMS"; then ok "the sums list and verify resolved-pins.yml"; else bad "resolved-pins.yml missing from the sums"; fi
+
 # 6. Missing input / bad names.
 out="$(collect "$t/nowhere" agl-image-minimal NIGHTLY_DATE=2026-11-26-0500)"; rc=$?
 if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'no deploy directory'; then ok "a missing deploy directory is refused"; else bad "missing deploy directory accepted"; fi
