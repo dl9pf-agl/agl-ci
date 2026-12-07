@@ -38,7 +38,7 @@ layer-ci.yml
   |      > vulnscout-scan.sh > collect.sh                                                              with a Sysbox sidecar
   |            collect.sh runs, as root in the builder image:  nightly-collect.sh
   |            it writes  <cache>/nightly/<date>/<repo>/<machine>/<target>/
-  |                           the image files, the kernel, build.toml, report-*/, <target>.SHA256SUMS
+  |                           the image files, the kernel, build.toml, resolved-pins.yml, report-*/, <target>.SHA256SUMS
   |                       <target>/lava-report/     EMPTY, owner uid 1001: "test this image"
   +--> nightly-finalize     writes <date>/COMPLETE once every build of the run is done
   |

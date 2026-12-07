@@ -56,6 +56,15 @@ if [ "${AGL_NIGHTLY:-}" = 1 ]; then
   run_url="${GITHUB_RUN_ID:+${GITHUB_SERVER_URL:-}/${GITHUB_REPOSITORY:-}/actions/runs/$GITHUB_RUN_ID}"
   # shellcheck disable=SC2153
   engine="$ENGINE"
+  # resolved-pins.yml: the commit of every repo of this build's tree, in the format of kas/pins.yml. meta-agl, -demo and -devel
+  # float on their branch, so this file is what makes the nightly reproducible (chapter 15, M20). It is written here, in the tree
+  # that was just built (not taken from the matrix job, whose checkout may be older), and nightly-collect.sh copies it into the
+  # image folder. A failure only warns: the image exists and must still be published.
+  mkdir -p "$TREE/build"
+  if ! "$engine/resolved-pins.sh" > "$TREE/build/resolved-pins.yml"; then
+    echo "collect: warning: could not write out the resolved pins; the nightly folder will not have resolved-pins.yml" >&2
+    rm -f "$TREE/build/resolved-pins.yml"
+  fi
   nightly="${NIGHTLY_STAGING:-$(dirname "${AGL_SSTATE_DIR:?AGL_SSTATE_DIR is not set: this host has no cache directory}")/nightly}"
   docker run --rm --user 0 \
     -v "$TREE:$TREE:ro" -v "$engine:$engine:ro" -v "$nightly:$nightly" \
