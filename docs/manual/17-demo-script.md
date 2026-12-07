@@ -7,7 +7,7 @@ hosts are never written here: `<TRUSTEDHOST>` is the build and cache host (mirro
 ## Before the demo (the evening before, 10 minutes)
 1. Runners: `gh api orgs/dl9pf-agl/actions/runners --paginate --jq '.runners[]|select(.status=="online")|"\(.id) busy=\(.busy) \([.labels[].name]|map(select(startswith("agl-")))|join(","))"'`
    Expect two `agl-pr`, one `agl-lint`, one `agl-fork`, one `agl-fork-lint`, all idle. Without `--paginate` only 30 entries are listed and online runners can be missing.
-2. Last nightly green: `gh run list -R dl9pf-agl/meta-agl --workflow ci.yml --event schedule --limit 3`. GitHub starts the schedule late (01:17 UTC cron, in practice 07:30).
+2. Last nightly green: `gh run list -R dl9pf-agl/meta-agl --workflow ci.yml --event schedule --limit 3`. GitHub starts the schedule late (17:17 UTC cron the evening before, in practice hours later).
 3. Caches warm: a dispatch of the nightly tier (scene 5) the day before, so that the runs shown take minutes and not hours.
 4. On the trusted host: `systemctl status 'agl-runner@*' --no-pager | grep Active:` and `docker ps --format '{{.Names}}  {{.Status}}'` (`agl-mirror` and the hash server container up).
 

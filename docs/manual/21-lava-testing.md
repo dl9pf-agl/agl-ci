@@ -26,7 +26,7 @@ lava agent  (1) server serves the same SHA256SUMS; kernel and rootfs download an
 Read it top to bottom. The right column says where a step runs.
 
 ```
-meta-agl  ci.yml      cron 01:17 UTC (GitHub starts it hours late), or started by hand        GitHub
+meta-agl  ci.yml      cron 17:17 UTC (GitHub starts it hours late), or started by hand        GitHub
   | uses  agl-ci  layer-ci.yml  at the commit that ci.yml pins
   v
 layer-ci.yml
