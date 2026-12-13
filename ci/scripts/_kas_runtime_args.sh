@@ -31,6 +31,8 @@
 #   AGL_GIT_MIRROR   - set to 1 (needs AGL_MIRROR_URL): kas clones the layers from $AGL_MIRROR_URL/git/<host>/<path> instead of the
 #                       original URL (KAS_PREMIRRORS). Opt-in because kas has no fallback: a mirror that is down or lacks a
 #                       repository fails the checkout (kit/mirror/git-mirrors.sh fills it).
+#   KAS_CLONE_DEPTH  - number of commits kas clones and fetches (kas's own variable). In CI (CI=true) and without AGL_GIT_MIRROR the
+#                       default is 1 (shallow, see kas_clone_depth below); 0 = full clones. Outside CI kas's default applies (full).
 #   AGL_HASHSERV_RW  - "host:port" of the shared read-write hash equivalence server (kas/local/hashserv-rw.yml). TRUSTED builds only.
 #   AGL_HASHSERV_UPSTREAM - "host:port" of the shared READ-ONLY server (kas/local/hashserv-upstream.yml): the build runs its own
 #                       private local server that reads from it. For untrusted builds. The two are mutually exclusive.
@@ -117,6 +119,18 @@ kas_checkout() {
   ( unset AGL_GIT_MIRROR KAS_PREMIRRORS; kas_run checkout "$@" )
 }
 # --- end kas_checkout
+# --- begin clone depth (ci/scripts/clone-depth_test.sh runs this block)
+# kas_clone_depth: shallow clones (KAS_CLONE_DEPTH=1) for every kas run of a CI job. A job clones about twenty repositories; with depth 1
+# kas fetches only the pinned commit (or the tip of the branch of a floating layer), a few MB instead of hundreds. Tested 2026-12-10: all
+# 21 pinned repositories of agl-ucb answer `git fetch --depth 1 origin <commit>` (github.com, git.openembedded.org, git.yoctoproject.org,
+# code.qt.io). Off outside CI, so that a developer keeps the history; off with the git mirror, which is plain HTTP and cannot serve a
+# shallow request (the fallback of kas_checkout runs without the mirror and gets depth 1 again). A value set by the caller wins:
+# KAS_CLONE_DEPTH=0 asks for full clones. kas skips its "does the branch contain the commit" check on shallow clones.
+kas_clone_depth() {
+  [ "${CI:-}" = true ] && [ -z "${AGL_GIT_MIRROR:-}" ] || return 0
+  export KAS_CLONE_DEPTH="${KAS_CLONE_DEPTH:-1}"
+}
+# --- end clone depth
 kas_run() {
   local v
   for v in AGL_HASHSERV_RW AGL_HASHSERV_UPSTREAM; do   # these end up in bitbake configuration: allow only host:port
@@ -131,6 +145,7 @@ kas_run() {
     [ -n "${AGL_MIRROR_URL:-}" ] || { echo "kas_run: AGL_GIT_MIRROR needs AGL_MIRROR_URL" >&2; return 1; }
     KAS_PREMIRRORS="$(agl_premirrors)" || return 1; export KAS_PREMIRRORS   # kas-container forwards it into the container
   fi
+  kas_clone_depth   # kas-container forwards KAS_CLONE_DEPTH into the container
   if [ "${KAS_EXEC:-kas-container}" = kas ]; then
     (cd "$TREE" && KAS_WORK_DIR="$TREE" kas "$@")
   else

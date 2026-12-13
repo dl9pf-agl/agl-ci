@@ -18,6 +18,7 @@ run kit/host_test.sh   # the three host scripts, one per role: --check changes n
 run kit/release/promote_test.sh   # the download server verifies and promotes a release: every fault is refused, manual mode, idempotent (SKIPs without cosign)
 run ci/scripts/premirror_test.sh   # the git mirror rewrite of kas: no backslash, survives kas-container's forwarding (needs python3)
 run ci/scripts/kas-checkout_test.sh   # kas_checkout: from the original URLs when the git mirror cannot serve a repository (stubs, no kas)
+run ci/scripts/clone-depth_test.sh   # KAS_CLONE_DEPTH=1 in CI, off with the git mirror and outside CI (no kas, no network)
 run kit/prune-builder_test.sh   # the builder prune: old partials and finished nightlies/releases go, young, foreign and symlinked ones stay (fake tree)
 run kit/mirror/git-refresh_test.sh   # the git mirror refresh of the download server: clones updated first, one failure does not stop the others (local repos, stubs)
 run kit/release/run_test.sh   # the cron entry of the download server: which script each word calls and where it logs (stubs)

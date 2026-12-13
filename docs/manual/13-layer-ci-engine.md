@@ -90,6 +90,13 @@ layers to that default for every run in scope. The demo and devel matrices list 
 `KAS_CONTAINER_ENGINE` (default `docker`); `KAS_EXEC=kas`: `kas` in the current environment (e.g. inside the signed runner
 image, which contains kas and the Yocto host tools). Everything goes through `kas_run` in `_kas_runtime_args.sh`.
 
+**Shallow clones.** In CI (`CI=true`) `kas_run` sets `KAS_CLONE_DEPTH=1`: kas fetches only the pinned commit (or the tip of the
+branch of a floating layer) of each repository, a few MB instead of hundreds. Tested on 2026-12-10: all 21 pinned repositories
+of agl-ucb allow `git fetch --depth 1 origin <commit>`. It is off outside CI (a developer keeps the history) and off with
+`AGL_GIT_MIRROR` (chapter 15: the mirror is plain HTTP and cannot serve a shallow request; the fallback of `kas_checkout`
+without the mirror is shallow again). A value set by the caller wins, `KAS_CLONE_DEPTH=0` asks for full clones. kas skips its
+check "does the branch contain the commit" on shallow clones. Test: `ci/scripts/clone-depth_test.sh`.
+
 `mode` input: `build` (default) or `drill` (chapter 15); `pull_request` always runs `build`.
 
 ## Release mode
