@@ -185,5 +185,5 @@ The tag ruleset in agl-ucb (only admins create `*_*.*.*` tags) and the permissio
 
 ## 11 Not done yet
 
-OCI archives of the builder and runner images as release assets; the SDK; hash-equivalence snapshots; a dedicated signing node (`attest_runs_on`); SLSA L3 items;
+OCI archives of the builder and runner images as release assets of the AGL release (they are attached to the agl-ci tag `vN` since M9, chapter 15, not yet to the AGL release); the SDK; hash-equivalence snapshots; a dedicated signing node (`attest_runs_on`); SLSA L3 items;
 the real YubiKey run; a second engineer (`RELEASE_MIN_SIGNATURES=2`); removal of a release; and the review of the per-image file list.

@@ -22,3 +22,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # minutes (a floating layer is never taken from them in CI, see chapter 15; the mirrors are the fallback for an outage of GitHub).
 */5 * * * * root flock -n /run/agl-pull-sync.lock /root/agl-ci/kit/release/run.sh mirror
 */30 * * * * root flock -n /run/agl-git-mirrors.lock /root/agl-ci/kit/release/run.sh git
+
+# The image cache (zot, kit/registry, chapter 15 M9): PREPARED, NOT ACTIVE. Start the registry first (kit/registry/run.sh), then enable
+# this line: it asks the cache for the pinned builder, runner and lava images, so a job never waits for the download from ghcr.io.
+#41 * * * * root flock -n /run/agl-registry-warm.lock /root/agl-ci/kit/registry/warm.sh >> /var/log/agl-registry.log 2>&1
