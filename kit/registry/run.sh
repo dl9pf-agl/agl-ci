@@ -19,6 +19,10 @@
 set -euo pipefail
 [ "$(id -u)" = 0 ] || exec sudo -E "$0" "$@"
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+# The settings of this host (REGISTRY_BIND=..., PORT=...), so that a rerun keeps them. The file WINS over the environment;
+# delete it to go back to 127.0.0.1. No address is written in this repository.
+# shellcheck source=/dev/null
+[ ! -r /etc/agl-registry/registry.env ] || . /etc/agl-registry/registry.env
 ROOT="${REGISTRY_ROOT:-/srv/agl-permanent/registry}"; PORT="${PORT:-5000}"; BIND="${REGISTRY_BIND:-127.0.0.1}"
 E="${ENGINE:-docker}"; NAME="${REGISTRY_NAME:-agl-registry}"
 # zot v2.1.24, the variant that runs as uid 65532 (not root). The digest is the one that was tested (2026-12-29).
