@@ -1,0 +1,18 @@
+# systemd unit for the DOWNLOAD SERVER: keeps the image cache (port 5000) limited to the build hosts. Docker rebuilds its
+# firewall chains whenever it starts, which removes our rule, so this unit runs again with every start of docker.service
+# (PartOf). Install: cp it to /etc/systemd/system/, adjust the path of the agl-ci checkout, systemctl daemon-reload,
+# systemctl enable --now agl-registry-firewall. The build hosts are in /etc/agl-registry/allow.txt (chapter 15, M8 and M9).
+[Unit]
+Description=Limit the agl-ci image cache to the build hosts
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/root/agl-ci/kit/registry/firewall.sh apply
+ExecStop=/root/agl-ci/kit/registry/firewall.sh remove
+
+[Install]
+WantedBy=multi-user.target docker.service
