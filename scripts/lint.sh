@@ -8,7 +8,7 @@ mode="${LINT_MODE:-enforce}"; fail=0
 run() { echo "::group::$*"; "$@" || { echo "FAILED: $1"; fail=1; }; echo "::endgroup::"; }
 run actionlint -color
 if [ -n "${GH_TOKEN:-}" ]; then run zizmor --format=github .; else run zizmor --offline --format=github .; fi
-run shellcheck -x scripts/*.sh kit/*.sh kit/release/*.sh kit/mirror/*.sh kit/lava/*.sh ci/scripts/*.sh docker/builder/entrypoint.sh docker/runner/*.sh
+run shellcheck -x scripts/*.sh kit/*.sh kit/release/*.sh kit/mirror/*.sh kit/registry/*.sh kit/lava/*.sh ci/scripts/*.sh docker/builder/entrypoint.sh docker/runner/*.sh
 run ci/scripts/validate_test.sh   # quiet and --verbose output of validate.sh
 run kit/run-loop_test.sh   # which slot gets which label and limits (the lint slots)
 run kit/deploy_test.sh   # what a plain update keeps and how the old limit names become the RUNNER limits
@@ -21,6 +21,7 @@ run ci/scripts/kas-checkout_test.sh   # kas_checkout: from the original URLs whe
 run ci/scripts/clone-depth_test.sh   # KAS_CLONE_DEPTH=1 in CI, off with the git mirror and outside CI (no kas, no network)
 run kit/prune-builder_test.sh   # the builder prune: old partials and finished nightlies/releases go, young, foreign and symlinked ones stay (fake tree)
 run kit/mirror/git-refresh_test.sh   # the git mirror refresh of the download server: clones updated first, one failure does not stop the others (local repos, stubs)
+run kit/registry/warm_test.sh   # the cache fill of the image registry: nine requests per run, a failed one is reported and the rest still asked (stub curl)
 run kit/release/run_test.sh   # the cron entry of the download server: which script each word calls and where it logs (stubs)
 run kit/release/latest-nightly_test.sh   # nightly/latest: newest nightly with an image, never dead (fake tree)
 run docker/runner/job-started_test.sh   # the job-started hook that keeps fork pull requests off the trusted hosts (needs python3)

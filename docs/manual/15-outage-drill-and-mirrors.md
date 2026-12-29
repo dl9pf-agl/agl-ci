@@ -295,6 +295,45 @@ change does not offer the area, and the pull then skips it with a note and **wit
 finalized on the build host and nothing arrived at the download server. Restart the daemon with the current `rsyncd.sh` after an update
 of the kit (same `RSYNCD_BIND` and `RSYNCD_ALLOW`); `docker exec <name> ls /srv/agl` lists what it offers.
 
+### The image cache (zot) and the image archives (M9, prepared, not active)
+
+The CI images (builder, runner, lava) come from `ghcr.io` (L5, L9). Two parts of M9 are written; **nothing uses them yet**.
+
+**Pull-through cache (`kit/registry/`).** `run.sh` starts a [zot](https://zotregistry.dev) container on the download server;
+`zot.json` is its configuration (zot reads JSON only). zot fetches an image from `ghcr.io` the first time somebody asks for
+it, keeps it on disk, and serves it from there afterwards, on the internal network. It is read-only for everybody (anonymous
+read, no write policy) and serves only `dl9pf-agl/agl-ci/**`, so it is no open proxy. The images are pinned by digest, so the
+cache cannot change what a job gets. `warm.sh` asks the cache for the digests this checkout pins (`ci/builder.digest`,
+`kit/runner.digest`, `kit/lava/image.digest`) with their `.sig` and `.att` tags; the cron line in `kit/server.cron` is
+commented out. This is the "optional mirror job": a pull-through cache needs no push step, only a warm-up.
+
+Tested on 2026-12-29 with the zot v2.1.24 binary (taken from the layer of the image `zot-linux-amd64:v2.1.24`) on a workstation,
+against the real `ghcr.io`, with the pinned builder image (300 MB, anonymous pull allowed):
+
+| Check | Result |
+|---|---|
+| first pull of the pinned builder manifest | 200 after 16 s (zot downloads the whole image, all layers, at once); the bytes hash to the pinned digest |
+| second pull, same manifest | 200 after 1 ms; the 284 MB layer: 70 ms |
+| `.sig` and `.att` tags of the builder | 200 on request, and again from the cache with the upstream unreachable |
+| image, signature and attestation with an unreachable upstream | all 200, identical bytes |
+| an image that was never requested, upstream unreachable | 503 |
+| a pull outside `dl9pf-agl/agl-ci/` (`library/alpine`) | 404 |
+| upload, manifest write, manifest delete from a client | 401 each |
+
+**Not tested:** the container itself (`run.sh`; this host had no running Docker daemon: the binary is the one in the image, the
+non-root variant `v2.1.24-nonroot` is pinned in `run.sh` and was not started), the installation on the download server, how a client
+is pointed at the cache, and `cosign verify` through the cache. Pointing a client at it: Docker's `registry-mirrors` only
+covers Docker Hub, so for `ghcr.io` a host needs a containerd `hosts.toml` or a Podman `registries.conf` mirror entry (not
+tried; open question for M8: whether the Docker daemon of the job's DinD takes it). `KAS_CONTAINER_IMAGE` can also name the cache
+directly (`<cache>/dl9pf-agl/agl-ci/builder@sha256:...`), which needs no daemon setting. Check IPv6 and the firewall before
+`REGISTRY_BIND` is anything but the default `127.0.0.1`; the script publishes IPv4 only.
+
+**Image archives.** On a tag `vN` of agl-ci, the job `release-assets` of `images.yml` creates the GitHub release of the tag and
+attaches `builder.tar` and `runner.tar` (the OCI archives that were pushed and signed), `IMAGES.txt` (the signed reference
+each archive restores) and `SHA256SUMS`. `skopeo copy oci-archive:builder.tar docker://<registry>/<name>:<tag>` restores
+the same digest, so the signatures on `ghcr.io` still fit. The job has not run yet (no tag exists); the workflow passes
+actionlint and zizmor. Whether `cosign verify --local-image` accepts such an archive is still M15.
+
 ## Folder growth
 `/srv/agl-permanent/{sstate,dl}`, `/srv/artifacts` and `CACHE_DIR` each get their own filesystem or volume, so a full mirror
 cannot stop Docker. One writer per area. sstate: prune with `sstate-cache-management` or by age (check whether the
@@ -343,7 +382,7 @@ host keeps its database in a docker volume, outside both trees.
 | M6 | Git mirrors for the kas repos (18 in agl-ucb, 23 with the layers' own fragments) and `KAS_PREMIRRORS` | done: scripts, engine switch (`AGL_GIT_MIRROR=1`) and the 30-minute refresh (`kit/mirror/git-refresh.sh`, `kit/server.cron`); open: a scheduled check with `AGL_GIT_MIRROR=1`, so that the upstream-outage case is exercised regularly (no workflow does this yet) |
 | M7 | Outage drill | fetch drill A done on real bitbake (2026-10-26): 0 misses for all four meta-agl images after a fetch; the mode `drill-mirror` exists. Drill B (full offline build) and drill C (offline layers) open |
 | M8 | No per-job builder pull (`KAS_EXEC=kas` in the runner image or pull-through registry) | open |
-| M9 | Registry experiment zot and registry:3, `mirror-image.sh`, optional mirror job, OCI archive per release | open |
+| M9 | Registry experiment zot and registry:3, `mirror-image.sh`, optional mirror job, OCI archive per release | partly (2026-12-29): zot as a pull-through cache tested with its binary against ghcr.io; `kit/registry/` (run, warm, config) and the commented cron line are written but **not active**; the archives are attached to the release of an agl-ci tag `vN` (`release-assets` in `images.yml`, not run yet). Dropped: `mirror-image.sh` (a cache needs no push) and registry:3. Open: the container on the download server, how a client is pointed at the cache, no `vN` tag exists yet |
 | M10 | Break-glass procedure, YubiKey release signing, Sigstore offline bundles | open |
 | M11 | Pruning, quotas, monitoring, backups (hashserv DB, release artifacts) | daily `kit/prune-builder.sh` is in `kit/builder.cron`; `kit/prune-cache.sh` (sstate by access time, dry run by default, `dl/` never pruned) is written and tested on a fake tree, but its cron line is still commented out; quotas, alerts, backups and release retention open |
 | M12 | Production cache split: trusted hosts (`agl-pr`) and untrusted hosts (`agl-fork`, private cache, mirror over HTTPS) | done: kit part and routing in `layer-ci.yml` (`POOL`, chapters 05 and 13); the untrusted host is in use; fork pull requests tested (meta-agl#16 built on `agl-fork`, meta-agl#11 refused on the trusted host, meta-agl#21 held until approved; chapter 17) |
