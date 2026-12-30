@@ -236,7 +236,7 @@ have_runners() {
     { why="runner image is not the digest of kit/runner.digest"; return 1; }
   [ "$(stored DIND_IMAGE)" = "$DIND_IMAGE" ] || { why="sidecar image is not DIND_IMAGE of docker/pins.env"; return 1; }
   [ "$(stored POOL)" = "$pool" ] || { why="the stored POOL is not $pool"; return 1; }
-  for k in GH_ORG ENGINE LABELS LINT_LABELS SLOTS LINT_SLOTS MIRROR_URL GIT_MIRROR HASHSERV_RW HASHSERV_UPSTREAM SIDECAR_RUNTIME \
+  for k in GH_ORG ENGINE LABELS LINT_LABELS SLOTS LINT_SLOTS MIRROR_URL GIT_MIRROR IMAGE_CACHE HASHSERV_RW HASHSERV_UPSTREAM SIDECAR_RUNTIME \
            DIND CACHE_DIR MEM_LIMIT_RUNNER CPU_LIMIT_RUNNER MEM_LIMIT_SIDECAR CPU_LIMIT_SIDECAR LINT_MEM_LIMIT_RUNNER \
            LINT_CPU_LIMIT_RUNNER LINT_MEM_LIMIT_SIDECAR LINT_CPU_LIMIT_SIDECAR; do
     [ -z "${!k+x}" ] || [ "${!k}" = "$(stored "$k")" ] || { why="the given $k is not the stored one"; return 1; }

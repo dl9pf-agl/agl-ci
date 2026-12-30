@@ -21,7 +21,7 @@ echo "deploy POOL=$POOL ${1:-}" >> "$AGL_ROOT/calls"
 here="$(dirname "$0")"; . "$here/../docker/pins.env"
 mkdir -p "$AGL_ROOT/etc/agl-runner" "$AGL_ROOT/opt/agl-runner" "$AGL_ROOT/etc/systemd/system" "$AGL_ROOT/units"
 old() { sed -n "s/^$1=//p" "$AGL_ROOT/etc/agl-runner/runner.env" 2>/dev/null; }
-new="$(for k in SLOTS LINT_SLOTS MIRROR_URL SIDECAR_RUNTIME HASHSERV_RW HASHSERV_UPSTREAM CACHE_DIR; do
+new="$(for k in SLOTS LINT_SLOTS MIRROR_URL IMAGE_CACHE SIDECAR_RUNTIME HASHSERV_RW HASHSERV_UPSTREAM CACHE_DIR; do
   if [ -n "${!k+x}" ]; then v="${!k}"; else v="$(old $k)"; [ -n "$v" ] || case $k in SLOTS|LINT_SLOTS) v=1 ;; esac; fi; echo "$k=$v"; done)"
 { echo "$new"; echo "POOL=$POOL"; echo "RUNNER_IMAGE=ghcr.io/x/runner@$(cat "$here/runner.digest")"; echo "DIND_IMAGE=$DIND_IMAGE"; } > "$AGL_ROOT/etc/agl-runner/runner.env"
 cp "$here/run-loop.sh" "$AGL_ROOT/opt/agl-runner/"; cp "$here/agl-runner@.service" "$AGL_ROOT/etc/systemd/system/"

@@ -5,7 +5,7 @@
 set -euo pipefail
 slot="${1:?slot}"
 # shellcheck disable=SC1091  # written by deploy.sh
-. /etc/agl-runner/runner.env   # ENGINE RUNNER_IMAGE DIND_IMAGE GH_ORG GH_TOKEN RUNNER_GROUP_ID LABELS DIND CACHE_DIR POOL MIRROR_URL GIT_MIRROR
+. /etc/agl-runner/runner.env   # ENGINE RUNNER_IMAGE DIND_IMAGE GH_ORG GH_TOKEN RUNNER_GROUP_ID LABELS DIND CACHE_DIR POOL MIRROR_URL GIT_MIRROR IMAGE_CACHE
 #                               HASHSERV_RW HASHSERV_UPSTREAM SLOTS LINT_LABELS SIDECAR_RUNTIME and the limits: MEM_LIMIT_RUNNER CPU_LIMIT_RUNNER
 #                               MEM_LIMIT_SIDECAR CPU_LIMIT_SIDECAR, the same four with the prefix LINT_ for the lint slots
 #                               (MEM_LIMIT / CPU_LIMIT / LINT_MEM_LIMIT / LINT_CPU_LIMIT of an older runner.env are still read)
@@ -16,7 +16,7 @@ if [ "$slot" -gt "${SLOTS:-1}" ]; then
   LABELS="${LINT_LABELS:?LINT_LABELS missing in runner.env}"
   MEM_LIMIT_RUNNER="${LINT_MEM_LIMIT_RUNNER:-${LINT_MEM_LIMIT:-4g}}"; CPU_LIMIT_RUNNER="${LINT_CPU_LIMIT_RUNNER:-${LINT_CPU_LIMIT:-2}}"
   MEM_LIMIT_SIDECAR="${LINT_MEM_LIMIT_SIDECAR:-2g}"; CPU_LIMIT_SIDECAR="${LINT_CPU_LIMIT_SIDECAR:-2}"
-  CACHE_DIR=""; MIRROR_URL=""; HASHSERV_RW=""; HASHSERV_UPSTREAM=""
+  CACHE_DIR=""; MIRROR_URL=""; IMAGE_CACHE=""; HASHSERV_RW=""; HASHSERV_UPSTREAM=""
 else
   MEM_LIMIT_RUNNER="${MEM_LIMIT_RUNNER:-${MEM_LIMIT:-24g}}"; CPU_LIMIT_RUNNER="${CPU_LIMIT_RUNNER:-${CPU_LIMIT:-8}}"
   MEM_LIMIT_SIDECAR="${MEM_LIMIT_SIDECAR:-}"; CPU_LIMIT_SIDECAR="${CPU_LIMIT_SIDECAR:-}"
@@ -36,6 +36,10 @@ if [ -n "${CACHE_DIR:-}" ]; then
   [ -z "${MIRROR_URL:-}" ] || cache_env+=(-e AGL_MIRROR_URL="$MIRROR_URL")
   [ -z "${MIRROR_URL:-}" ] || [ "${GIT_MIRROR:-}" != 1 ] || cache_env+=(-e AGL_GIT_MIRROR=1)   # kas clones the layers from MIRROR_URL/git/
 fi
+# Image cache of the download server (chapter 15, M8): plain HTTP, so the Docker sidecar must be told to trust that one address; the job
+# reads it as AGL_IMAGE_CACHE (ci/scripts/pick-builder.sh). Both only when the host has the setting.
+ic_opt=(); ic_env=()
+if [ -n "${IMAGE_CACHE:-}" ]; then ic_opt=(--insecure-registry "$IMAGE_CACHE"); ic_env=(-e AGL_IMAGE_CACHE="$IMAGE_CACHE"); fi
 hs_env=()   # shared hash equivalence server: read-write for trusted hosts, read-only upstream for untrusted ones (deploy.sh checks)
 [ -z "${HASHSERV_RW:-}" ] || hs_env+=(-e AGL_HASHSERV_RW="$HASHSERV_RW")
 [ -z "${HASHSERV_UPSTREAM:-}" ] || hs_env+=(-e AGL_HASHSERV_UPSTREAM="$HASHSERV_UPSTREAM")
@@ -65,7 +69,7 @@ prepare() {
   "$E" volume create "agl-w$slot" >/dev/null &&
   "$E" run --rm -v "agl-w$slot:/w" --user 0 --entrypoint chown "$RUNNER_IMAGE" 1001:1001 /w &&
   "$E" run -d --rm "${sc_isolation[@]}" --name "agl-d$slot" --network "agl-n$slot" "${sc_limits[@]}" \
-      -e DOCKER_TLS_CERTDIR= -v "agl-w$slot:$WS" "${cache[@]}" "$DIND_IMAGE" >/dev/null || return 1
+      -e DOCKER_TLS_CERTDIR= -v "agl-w$slot:$WS" "${cache[@]}" "$DIND_IMAGE" "${ic_opt[@]}" >/dev/null || return 1
   for _ in $(seq 1 90); do   # sidecar needs up to ~70 s before it listens
     "$E" run --rm --network "agl-n$slot" -e DOCKER_HOST="tcp://agl-d$slot:2375" --entrypoint docker "$RUNNER_IMAGE" \
         info >/dev/null 2>&1 && return 0
@@ -95,7 +99,7 @@ while :; do
        --memory "$MEM_LIMIT_RUNNER" --cpus "$CPU_LIMIT_RUNNER" --pids-limit 8192 -e JITCONFIG="$cfg")
   [ "${DIND:-1}" = 1 ] && run+=(--network "agl-n$slot" -e DOCKER_HOST="tcp://agl-d$slot:2375" -e KAS_CONTAINER_ENGINE=docker -v "agl-w$slot:$WS")
   [ -z "${CACHE_DIR:-}" ] || run+=("${cache[@]}" "${cache_env[@]}")
-  run+=("${hs_env[@]}")
+  run+=("${hs_env[@]}" "${ic_env[@]}")
   run+=(-e AGL_POOL="${POOL:-trusted}")   # read by the job-started hook of the runner image (trusted: refuses fork pull requests)
   t0=$(date +%s)
   "${run[@]}" "$RUNNER_IMAGE" || echo "runner container exited non-zero" >&2
