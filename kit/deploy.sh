@@ -19,7 +19,9 @@
 #               host:port of the shared READ-ONLY one (agl-ci chapter 14). Both optional; an untrusted host never gets HASHSERV_RW.
 #               SIDECAR_RUNTIME (default empty = privileged sidecar) = sysbox-runc: the Docker sidecar runs under Sysbox, which
 #               is installed when missing (kit/sysbox.sh, agl-ci chapter 05). Kept by later deploys; SIDECAR_RUNTIME= (empty) goes back.
-#               POOL, MIRROR_URL, GIT_MIRROR and the two HASHSERV_* default to the previous deploy; a pool change needs FORCE_POOL_CHANGE=1.
+#               IMAGE_CACHE (build hosts) = <address>:<port> of the image cache of the download server (kit/registry, chapter 15, M8): the Docker
+#               sidecar gets --insecure-registry for it and jobs pull the builder image from it, with ghcr.io as the fallback. Optional.
+#               POOL, MIRROR_URL, GIT_MIRROR, IMAGE_CACHE and the two HASHSERV_* default to the previous deploy; a pool change needs FORCE_POOL_CHANGE=1.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || exec sudo -E "$0" "$@"
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -87,6 +89,8 @@ esac
 # POOL and MIRROR_URL stay as deployed before unless given (LABELS too, while the pool stays the same)
 prev_pool="$(old POOL)"; [ -n "$prev_pool" ] || [ ! -f /etc/agl-runner/runner.env ] || prev_pool=trusted   # hosts from before pools are trusted
 POOL="${POOL:-${prev_pool:-trusted}}"; MIRROR_URL="${MIRROR_URL-$(old MIRROR_URL)}"; GIT_MIRROR="${GIT_MIRROR-$(old GIT_MIRROR)}"
+IMAGE_CACHE="${IMAGE_CACHE-$(old IMAGE_CACHE)}"
+[[ -z "$IMAGE_CACHE" || "$IMAGE_CACHE" =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || { echo "IMAGE_CACHE must be <address>:<port>, got: $IMAGE_CACHE" >&2; exit 1; }
 case "$POOL" in
   trusted) default_labels=agl-pr; default_lint_labels=agl-lint ;;
   untrusted) default_labels=agl-fork; default_lint_labels=agl-fork-lint ;;
@@ -116,6 +120,7 @@ LABELS=${LABELS:-$default_labels}
 POOL=$POOL
 MIRROR_URL=$MIRROR_URL
 GIT_MIRROR=$GIT_MIRROR
+IMAGE_CACHE=$IMAGE_CACHE
 HASHSERV_RW=$HASHSERV_RW
 HASHSERV_UPSTREAM=$HASHSERV_UPSTREAM
 MEM_LIMIT_RUNNER=${MEM_LIMIT_RUNNER:-24g}

@@ -179,6 +179,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: agl-ci
           persist-credentials: false
+      - name: builder image from the cache
+        # Where the host has an image cache (AGL_IMAGE_CACHE, from kit/run-loop.sh), pull the builder from it by digest;
+        # any trouble falls back to ghcr.io (ci/scripts/pick-builder.sh, chapter 15, M8). No cache: the reference stays.
+        run: echo "KAS_CONTAINER_IMAGE=$(agl-ci/ci/scripts/pick-builder.sh "$KAS_CONTAINER_IMAGE")" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ github.repository_owner }}/agl-ucb
@@ -271,6 +275,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: agl-ci
           persist-credentials: false
+      - name: builder image from the cache
+        # Where the host has an image cache (AGL_IMAGE_CACHE, from kit/run-loop.sh), pull the builder from it by digest;
+        # any trouble falls back to ghcr.io (ci/scripts/pick-builder.sh, chapter 15, M8). No cache: the reference stays.
+        run: echo "KAS_CONTAINER_IMAGE=$(agl-ci/ci/scripts/pick-builder.sh "$KAS_CONTAINER_IMAGE")" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ github.repository_owner }}/agl-ucb
@@ -301,6 +309,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: agl-ci
           persist-credentials: false
+      - name: builder image from the cache
+        # Where the host has an image cache (AGL_IMAGE_CACHE, from kit/run-loop.sh), pull the builder from it by digest;
+        # any trouble falls back to ghcr.io (ci/scripts/pick-builder.sh, chapter 15, M8). No cache: the reference stays.
+        run: echo "KAS_CONTAINER_IMAGE=$(agl-ci/ci/scripts/pick-builder.sh "$KAS_CONTAINER_IMAGE")" >> "$GITHUB_ENV"
       - name: finalize
         run: |
           set -euo pipefail

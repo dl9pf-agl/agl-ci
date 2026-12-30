@@ -45,4 +45,7 @@ grep -qF '"${sc_isolation[@]}" --name "agl-d$slot" --network "agl-n$slot" "${sc_
 grep -qF -- '--memory "$MEM_LIMIT_RUNNER" --cpus "$CPU_LIMIT_RUNNER"' "$f" && echo "ok    the runner docker run gets the runner limits" || { echo "FAIL  the runner docker run does not use the RUNNER limits"; fail=1; }
 grep -v '^ *#' "$f" | grep -qE -- '/dev/kvm|--device' && { echo "FAIL  run-loop.sh passes a device (/dev/kvm) to a container" >&2; fail=1; } || echo "ok    no container gets /dev/kvm"
 grep -qF -- '-e AGL_GIT_MIRROR=1' "$f" && echo "ok    GIT_MIRROR=1 reaches the job as AGL_GIT_MIRROR" || { echo "FAIL  run-loop.sh does not pass AGL_GIT_MIRROR" >&2; fail=1; }
+grep -qF -- '"$DIND_IMAGE" "${ic_opt[@]}"' "$f" && echo "ok    IMAGE_CACHE gives the sidecar --insecure-registry" || { echo "FAIL  the sidecar docker run does not get ic_opt" >&2; fail=1; }
+grep -qF -- '-e AGL_IMAGE_CACHE="$IMAGE_CACHE"' "$f" && echo "ok    IMAGE_CACHE reaches the job as AGL_IMAGE_CACHE" || { echo "FAIL  run-loop.sh does not pass AGL_IMAGE_CACHE" >&2; fail=1; }
+grep -qF -- '--insecure-registry "$IMAGE_CACHE"' "$f" && echo "ok    the option names exactly the one address" || { echo "FAIL  --insecure-registry does not use IMAGE_CACHE" >&2; fail=1; }
 exit "$fail"

@@ -203,6 +203,7 @@ given keeps the stored value. All variables and defaults: the header of `kit/dep
 |---|---|---|
 | `SLOTS`, `LINT_SLOTS`, `LABELS`, limits | build | `runner.env` |
 | `MIRROR_URL`, `GIT_MIRROR` | build | `runner.env` |
+| `IMAGE_CACHE` | build | `runner.env` |
 | `HASHSERV_RW` / `HASHSERV_UPSTREAM` | trusted / untrusted | `runner.env` |
 | `SIDECAR_RUNTIME` | build | `runner.env` |
 | `CACHE_DIR` | build | `runner.env` |

@@ -19,6 +19,7 @@ run kit/release/promote_test.sh   # the download server verifies and promotes a 
 run ci/scripts/premirror_test.sh   # the git mirror rewrite of kas: no backslash, survives kas-container's forwarding (needs python3)
 run ci/scripts/kas-checkout_test.sh   # kas_checkout: from the original URLs when the git mirror cannot serve a repository (stubs, no kas)
 run ci/scripts/clone-depth_test.sh   # KAS_CLONE_DEPTH=1 in CI, off with the git mirror and outside CI (no kas, no network)
+run ci/scripts/pick-builder_test.sh   # which builder reference a job pulls: cache by digest, ghcr.io on any trouble, hostile addresses ignored (stub docker)
 run kit/prune-builder_test.sh   # the builder prune: old partials and finished nightlies/releases go, young, foreign and symlinked ones stay (fake tree)
 run kit/mirror/git-refresh_test.sh   # the git mirror refresh of the download server: clones updated first, one failure does not stop the others (local repos, stubs)
 run kit/registry/warm_test.sh   # the cache fill of the image registry: nine requests per run, a failed one is reported and the rest still asked (stub curl)
