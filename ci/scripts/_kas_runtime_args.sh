@@ -124,10 +124,12 @@ kas_checkout() {
 # kas fetches only the pinned commit (or the tip of the branch of a floating layer), a few MB instead of hundreds. Tested 2026-12-10: all
 # 21 pinned repositories of agl-ucb answer `git fetch --depth 1 origin <commit>` (github.com, git.openembedded.org, git.yoctoproject.org,
 # code.qt.io). Off outside CI, so that a developer keeps the history; off with the git mirror, which is plain HTTP and cannot serve a
-# shallow request (the fallback of kas_checkout runs without the mirror and gets depth 1 again). A value set by the caller wins:
+# shallow request (the fallback of kas_checkout runs without the mirror and gets depth 1 again). The mirror is recognised by
+# KAS_PREMIRRORS, not only by AGL_GIT_MIRROR: fetch.sh unsets AGL_GIT_MIRROR but keeps KAS_PREMIRRORS for its kas run, and the
+# first nightly with depth 1 (2026-12-29) failed 13 fetch jobs with "dumb http transport does not support shallow capabilities". A value set by the caller wins:
 # KAS_CLONE_DEPTH=0 asks for full clones. kas skips its "does the branch contain the commit" check on shallow clones.
 kas_clone_depth() {
-  [ "${CI:-}" = true ] && [ -z "${AGL_GIT_MIRROR:-}" ] || return 0
+  [ "${CI:-}" = true ] && [ -z "${AGL_GIT_MIRROR:-}" ] && [ -z "${KAS_PREMIRRORS:-}" ] || return 0
   export KAS_CLONE_DEPTH="${KAS_CLONE_DEPTH:-1}"
 }
 # --- end clone depth

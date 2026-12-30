@@ -93,7 +93,7 @@ image, which contains kas and the Yocto host tools). Everything goes through `ka
 **Shallow clones.** In CI (`CI=true`) `kas_run` sets `KAS_CLONE_DEPTH=1`: kas fetches only the pinned commit (or the tip of the
 branch of a floating layer) of each repository, a few MB instead of hundreds. Tested on 2026-12-10: all 21 pinned repositories
 of agl-ucb allow `git fetch --depth 1 origin <commit>`. It is off outside CI (a developer keeps the history) and off with
-`AGL_GIT_MIRROR` (chapter 15: the mirror is plain HTTP and cannot serve a shallow request; the fallback of `kas_checkout`
+`AGL_GIT_MIRROR` or `KAS_PREMIRRORS` (chapter 15: the mirror is plain HTTP and cannot serve a shallow request; `fetch.sh` unsets `AGL_GIT_MIRROR` but keeps `KAS_PREMIRRORS`, which is why both count; the fallback of `kas_checkout`
 without the mirror is shallow again). A value set by the caller wins, `KAS_CLONE_DEPTH=0` asks for full clones. kas skips its
 check "does the branch contain the commit" on shallow clones. Test: `ci/scripts/clone-depth_test.sh`.
 

@@ -15,6 +15,8 @@ depth() { env -i PATH="$PATH" "$@" bash -c "$blk"$'\nkas_clone_depth; echo "${KA
 [ "$(depth CI=true)" = 1 ] && ok "CI=true: depth 1" || bad "CI=true did not give depth 1"
 [ "$(depth)" = unset ] && ok "outside CI: nothing is set" || bad "outside CI a depth was set"
 [ "$(depth CI=true AGL_GIT_MIRROR=1)" = unset ] && ok "with the git mirror: nothing is set (plain HTTP cannot serve a shallow request)" || bad "depth set with the git mirror"
+# fetch.sh unsets AGL_GIT_MIRROR but keeps KAS_PREMIRRORS for its kas run: that is still the mirror (the nightly of 2026-12-29 failed here)
+[ "$(depth CI=true KAS_PREMIRRORS=x)" = unset ] && ok "with KAS_PREMIRRORS only (fetch mode): nothing is set" || bad "depth set although KAS_PREMIRRORS is set"
 [ "$(depth CI=true KAS_CLONE_DEPTH=0)" = 0 ] && ok "KAS_CLONE_DEPTH=0 of the caller wins (full clones)" || bad "the caller's 0 was overwritten"
 [ "$(depth CI=true KAS_CLONE_DEPTH=5)" = 5 ] && ok "KAS_CLONE_DEPTH=5 of the caller wins" || bad "the caller's 5 was overwritten"
 [ "$(depth CI=false)" = unset ] && ok "CI=false: nothing is set" || bad "CI=false set a depth"
